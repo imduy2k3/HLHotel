@@ -1,82 +1,50 @@
-require("dotenv").config({ path: ".env.local" })
-const { Pool } = require("pg")
-const fs = require("fs")
-const path = require("path")
+require('dotenv').config({ path: '.env.local' })
+const { Pool } = require('pg')
+const fs = require('fs')
+const path = require('path')
 
 async function setupDatabase() {
-  console.log("🚀 Setting up Hoa Lu City Hotel PostgreSQL database...")
+  console.log('🚀 Starting database setup...')
 
   if (!process.env.DATABASE_URL) {
-    console.error("❌ Missing DATABASE_URL environment variable")
-    console.log("Please check your .env.local file contains:")
-    console.log("DATABASE_URL=postgresql://hoalucity:TicketX123@103.104.119.144:5432/hoalucity")
+    console.error('❌ DATABASE_URL environment variable is not set!')
+    console.log('Please check your .env.local file')
     process.exit(1)
   }
 
-  console.log("🔗 Using database:", process.env.DATABASE_URL.replace(/:[^:@]*@/, ":****@"))
-
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: false,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
   })
 
   try {
-    // Test connection
-    console.log("🔗 Testing database connection...")
     const client = await pool.connect()
-    await client.query("SELECT 1")
-    console.log("✅ Database connection successful")
+    console.log('✅ Connected to PostgreSQL database for setup.')
 
-    // Read and execute SQL scripts in order
-    const scripts = [
-      "postgresql-01-create-database.sql",
-      "postgresql-02-insert-sample-data.sql",
-      "postgresql-03-create-sample-bookings.sql",
-      "postgresql-04-create-views.sql",
+    const sqlFiles = [
+      'postgresql-01-create-database.sql',
+      'postgresql-02-insert-sample-data.sql',
+      'postgresql-03-create-sample-bookings.sql',
+      'postgresql-04-create-views.sql',
     ]
 
-    for (const scriptName of scripts) {
-      console.log(`📄 Executing ${scriptName}...`)
-
-      const scriptPath = path.join(__dirname, scriptName)
-      if (!fs.existsSync(scriptPath)) {
-        console.log(`⚠️  Script ${scriptName} not found, skipping...`)
-        continue
-      }
-
-      const sql = fs.readFileSync(scriptPath, "utf8")
-
-      try {
-        await client.query(sql)
-        console.log(`✅ ${scriptName} executed successfully`)
-      } catch (error) {
-        // Log error but continue
-        console.error(`⚠️  Error in ${scriptName}:`, error.message)
-      }
+    for (const file of sqlFiles) {
+      const filePath = path.join(__dirname, file)
+      console(`Executing ${file}...`)
+      const sql = fs.readFileSync(filePath, 'utf8')
+      await client.query(sql)
+      console.log(`✅ Successfully executed ${file}`)
     }
-
-    // Verify setup
-    console.log("🔍 Verifying database setup...")
-
-    const roomTypesResult = await client.query("SELECT COUNT(*) as count FROM room_types")
-    const roomsResult = await client.query("SELECT COUNT(*) as count FROM rooms")
-    const customersResult = await client.query("SELECT COUNT(*) as count FROM customers")
-    const bookingsResult = await client.query("SELECT COUNT(*) as count FROM bookings")
-
-    console.log("📊 Database Statistics:")
-    console.log(`   Room Types: ${roomTypesResult.rows[0].count}`)
-    console.log(`   Rooms: ${roomsResult.rows[0].count}`)
-    console.log(`   Customers: ${customersResult.rows[0].count}`)
-    console.log(`   Bookings: ${bookingsResult.rows[0].count}`)
 
     client.release()
     await pool.end()
-
-    console.log("🎉 Database setup completed successfully!")
-    console.log("🌐 You can now run: npm run dev")
+    console.log('🎉 Database setup completed successfully!')
   } catch (error) {
-    console.error("❌ Database setup failed:", error.message)
-    console.error("Full error:", error)
+    console.error('❌ Database setup failed:', error.message)
+    console.log('\n🔧 Troubleshooting tips:')
+    console.log('1. Ensure the database server is accessible.')
+    console.log('2. Check the SQL scripts for syntax errors.')
+    console.log('3. Verify database user permissions.')
     process.exit(1)
   }
 }

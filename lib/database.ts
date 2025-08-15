@@ -39,19 +39,17 @@ export class HotelDatabase {
         SELECT DISTINCT ra.room_id
         FROM room_assignments ra
         WHERE ra.status IN ('assigned', 'checked_in')
-        AND (
-          (ra.check_in_date <= $1 AND ra.check_out_date > $2)
-          OR (ra.check_in_date < $3 AND ra.check_out_date >= $4)
-          OR (ra.check_in_date >= $5 AND ra.check_out_date <= $6)
+        AND NOT (
+          ra.check_out_date <= $1 OR ra.check_in_date >= $2
         )
       )
     `
 
-    const params = [checkIn, checkIn, checkOut, checkOut, checkIn, checkOut]
+    const params = [checkIn, checkOut]
 
     if (roomTypeId) {
-      query += " AND r.room_type_id = $7"
-      params.push(roomTypeId)
+      query += " AND r.room_type_id = $3"
+      params.push(roomTypeId.toString())
     }
 
     query += " ORDER BY r.room_number"
@@ -214,6 +212,62 @@ export class HotelDatabase {
       [roomTypeId, limit]
     )
     return result.rows
+  }
+
+  // --- Admin Dashboard helpers ---
+  static async getDashboardStats(){
+    const bookingsResult = await executeQuery("SELECT COUNT(*) AS total FROM bookings");
+    const customersResult = await executeQuery("SELECT COUNT(*) AS total FROM customers");
+    const roomsResult = await executeQuery(`
+      SELECT COUNT(*) AS total,
+             COUNT(*) FILTER (WHERE status = 'occupied') AS occupied
+      FROM rooms
+    `);
+
+    const totalBookings = parseInt((bookingsResult.rows[0]?.total as string) || "0",10);
+    const totalCustomers = parseInt((customersResult.rows[0]?.total as string) || "0",10);
+    const totalRooms = parseInt((roomsResult.rows[0]?.total as string) || "0",10);
+    const occupiedRooms = parseInt((roomsResult.rows[0]?.occupied as string) || "0",10);
+    const occupancyRate = totalRooms>0 ? Math.round((occupiedRooms/totalRooms)*100) : 0;
+
+    return {totalBookings,totalCustomers,totalRooms,occupancyRate};
+  }
+
+  static async getAllBookings() {
+    const result = await executeQuery(`
+      SELECT 
+        b.id, b.booking_reference, b.customer_id, b.room_type_id, 
+        b.check_in_date, b.check_out_date, b.adults, b.children, 
+        b.rooms_count, b.total_nights, b.base_amount, b.discount_amount, 
+        b.tax_amount, b.total_amount, b.special_requests, b.booking_source, 
+        b.created_at,
+        c.first_name, c.last_name, c.email, c.phone,
+        rt.name as room_type_name
+      FROM bookings b
+      JOIN customers c ON b.customer_id = c.id
+      JOIN room_types rt ON b.room_type_id = rt.id
+      ORDER BY b.created_at DESC
+    `)
+    return result.rows
+  }
+
+  static async getAllCustomers(){
+    const result = await executeQuery("SELECT * FROM customers ORDER BY created_at DESC");
+    return result.rows;
+  }
+
+  static async getAllRooms(){
+    const result = await executeQuery("SELECT * FROM rooms ORDER BY id ASC");
+    return result.rows;
+  }
+
+    // Update room status
+  static async updateRoomStatus(roomId: number, status: string) {
+    const result = await executeQuery(
+      "UPDATE rooms SET status = $1 WHERE id = $2 RETURNING *",
+      [status, roomId]
+    );
+    return result.rows[0] || null;
   }
 }
 
