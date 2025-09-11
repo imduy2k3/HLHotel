@@ -24,8 +24,12 @@ const executeQuery = async (text: string, params?: any[]): Promise<QueryResult> 
 export class HotelDatabase {
   // Get all room types
   static async getRoomTypes() {
-    const result = await executeQuery("SELECT * FROM room_types WHERE is_active = true ORDER BY base_price")
-    return result.rows
+    const result = await executeQuery("SELECT * FROM room_types ORDER BY base_price")
+    return result.rows.map((row: any) => ({
+      ...row,
+      amenities: Array.isArray(row.amenities) ? row.amenities : [],
+      features: [] // No features column in database, return empty array
+    }))
   }
 
   // Get available rooms for date range
@@ -214,41 +218,172 @@ export class HotelDatabase {
     return result.rows
   }
 
-  // --- Admin Dashboard helpers ---
-  static async getDashboardStats(){
-    const bookingsResult = await executeQuery("SELECT COUNT(*) AS total FROM bookings");
-    const customersResult = await executeQuery("SELECT COUNT(*) AS total FROM customers");
-    const roomsResult = await executeQuery(`
-      SELECT COUNT(*) AS total,
-             COUNT(*) FILTER (WHERE status = 'occupied') AS occupied
-      FROM rooms
-    `);
-
-    const totalBookings = parseInt((bookingsResult.rows[0]?.total as string) || "0",10);
-    const totalCustomers = parseInt((customersResult.rows[0]?.total as string) || "0",10);
-    const totalRooms = parseInt((roomsResult.rows[0]?.total as string) || "0",10);
-    const occupiedRooms = parseInt((roomsResult.rows[0]?.occupied as string) || "0",10);
-    const occupancyRate = totalRooms>0 ? Math.round((occupiedRooms/totalRooms)*100) : 0;
-
-    return {totalBookings,totalCustomers,totalRooms,occupancyRate};
+  // --- Room Management ---
+  static async createRoom(roomData: {
+    room_number: string
+    room_type_id: number
+    floor: number
+    status: string
+    view_type?: string | null
+    special_features?: string[] | null
+  }) {
+    const result = await executeQuery(
+      `
+        INSERT INTO rooms (room_number, room_type_id, floor, status, view_type, special_features)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING *
+      `,
+      [
+        roomData.room_number,
+        roomData.room_type_id,
+        roomData.floor,
+        roomData.status,
+        roomData.view_type,
+        roomData.special_features ? JSON.stringify(roomData.special_features) : null
+      ]
+    )
+    return result.rows[0]
   }
+
+  static async updateRoom(roomId: number, roomData: {
+    room_number?: string
+    room_type_id?: number
+    floor?: number
+    status?: string
+    view_type?: string | null
+    special_features?: string[] | null
+  }) {
+    const fields = []
+    const values = []
+    let paramCount = 1
+
+    if (roomData.room_number !== undefined) {
+      fields.push(`room_number = $${paramCount++}`)
+      values.push(roomData.room_number)
+    }
+    if (roomData.room_type_id !== undefined) {
+      fields.push(`room_type_id = $${paramCount++}`)
+      values.push(roomData.room_type_id)
+    }
+    if (roomData.floor !== undefined) {
+      fields.push(`floor = $${paramCount++}`)
+      values.push(roomData.floor)
+    }
+    if (roomData.status !== undefined) {
+      fields.push(`status = $${paramCount++}`)
+      values.push(roomData.status)
+    }
+    if (roomData.view_type !== undefined) {
+      fields.push(`view_type = $${paramCount++}`)
+      values.push(roomData.view_type)
+    }
+    if (roomData.special_features !== undefined) {
+      fields.push(`special_features = $${paramCount++}`)
+      values.push(roomData.special_features ? JSON.stringify(roomData.special_features) : null)
+    }
+
+    if (fields.length === 0) {
+      throw new Error("No fields to update")
+    }
+
+    values.push(roomId)
+    const result = await executeQuery(
+      `
+        UPDATE rooms 
+        SET ${fields.join(', ')}
+        WHERE id = $${paramCount}
+        RETURNING *
+      `,
+      values
+    )
+    return result.rows[0]
+  }
+
+  static async deleteRoom(roomId: number) {
+    await executeQuery(
+      `DELETE FROM rooms WHERE id = $1`,
+      [roomId]
+    )
+  }
+
+  // --- Admin Dashboard helpers ---
+  static async getDashboardStats() {
+  // Get total bookings
+  const bookingsResult = await executeQuery(`
+    SELECT COUNT(*) as total,
+           COUNT(*) FILTER (WHERE status = 'confirmed') as confirmed,
+           COUNT(*) FILTER (WHERE status = 'checked_in') as checked_in
+    FROM bookings
+  `);
+
+  // Get total customers
+  const customersResult = await executeQuery(`
+    SELECT COUNT(*) as total FROM customers
+  `);
+
+  // Get rooms statistics
+  const roomsResult = await executeQuery(`
+    SELECT 
+      COUNT(*) as total,
+      COUNT(*) FILTER (WHERE status = 'occupied') as occupied,
+      COUNT(*) FILTER (WHERE status = 'available') as available
+    FROM rooms
+  `);
+
+  // Get total revenue
+  const revenueResult = await executeQuery(`
+    SELECT COALESCE(SUM(total_amount), 0) as total_revenue
+    FROM bookings
+    WHERE status IN ('confirmed', 'checked_in', 'checked_out')
+  `);
+
+  // Get average rating (if reviews table exists)
+  const ratingResult = await executeQuery(`
+    SELECT COALESCE(AVG(rating), 0) as average_rating
+    FROM reviews
+    WHERE is_published = true
+  `);
+
+  // Calculate statistics
+  const stats = {
+    totalBookings: parseInt(bookingsResult.rows[0]?.total) || 0,
+    confirmedBookings: parseInt(bookingsResult.rows[0]?.confirmed) || 0,
+    checkedInBookings: parseInt(bookingsResult.rows[0]?.checked_in) || 0,
+    totalCustomers: parseInt(customersResult.rows[0]?.total) || 0,
+    totalRooms: parseInt(roomsResult.rows[0]?.total) || 0,
+    occupiedRooms: parseInt(roomsResult.rows[0]?.occupied) || 0,
+    availableRooms: parseInt(roomsResult.rows[0]?.available) || 0,
+    totalRevenue: parseFloat(revenueResult.rows[0]?.total_revenue) || 0,
+    averageRating: parseFloat(ratingResult.rows[0]?.average_rating) || 0,
+    occupancyRate: 0
+  };
+
+  // Calculate occupancy rate
+  if (stats.totalRooms > 0) {
+    stats.occupancyRate = Math.round((stats.occupiedRooms / stats.totalRooms) * 100);
+  }
+
+  return stats;
+}
 
   static async getAllBookings() {
     const result = await executeQuery(`
       SELECT 
-        b.id, b.booking_reference, b.customer_id, b.room_type_id, 
-        b.check_in_date, b.check_out_date, b.adults, b.children, 
-        b.rooms_count, b.total_nights, b.base_amount, b.discount_amount, 
-        b.tax_amount, b.total_amount, b.special_requests, b.booking_source, 
-        b.created_at,
+        b.*,
         c.first_name, c.last_name, c.email, c.phone,
-        rt.name as room_type_name
+        CONCAT(c.first_name, ' ', c.last_name) as customer_name,
+        rt.name as room_type_name,
+        COALESCE(MAX(ra.room_id), NULL) as room_id,
+        COALESCE(MAX(r.room_number), NULL) as room_number
       FROM bookings b
-      JOIN customers c ON b.customer_id = c.id
-      JOIN room_types rt ON b.room_type_id = rt.id
+      LEFT JOIN customers c ON b.customer_id = c.id
+      LEFT JOIN room_types rt ON b.room_type_id = rt.id
+      LEFT JOIN room_assignments ra ON b.id = ra.booking_id
+      LEFT JOIN rooms r ON ra.room_id = r.id
+      GROUP BY b.id, c.first_name, c.last_name, c.email, c.phone, rt.name
       ORDER BY b.created_at DESC
-    `)
-    return result.rows
+    `);
+    return result.rows;
   }
 
   static async getAllCustomers(){
@@ -256,18 +391,217 @@ export class HotelDatabase {
     return result.rows;
   }
 
+  static async updateCustomer(customerId: number, customerData: {
+    first_name?: string
+    last_name?: string
+    email?: string
+    phone?: string
+    customer_type?: string
+  }) {
+    const fields = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (customerData.first_name !== undefined) {
+      fields.push(`first_name = $${paramCount++}`);
+      values.push(customerData.first_name);
+    }
+    if (customerData.last_name !== undefined) {
+      fields.push(`last_name = $${paramCount++}`);
+      values.push(customerData.last_name);
+    }
+    if (customerData.email !== undefined) {
+      fields.push(`email = $${paramCount++}`);
+      values.push(customerData.email);
+    }
+    if (customerData.phone !== undefined) {
+      fields.push(`phone = $${paramCount++}`);
+      values.push(customerData.phone);
+    }
+    if (customerData.customer_type !== undefined) {
+      fields.push(`customer_type = $${paramCount++}`);
+      values.push(customerData.customer_type);
+    }
+
+    if (fields.length === 0) {
+      throw new Error("No fields to update");
+    }
+
+    fields.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(customerId);
+
+    const query = `
+      UPDATE customers 
+      SET ${fields.join(', ')} 
+      WHERE id = $${paramCount}
+      RETURNING *
+    `;
+
+    const result = await executeQuery(query, values);
+    return result.rows[0];
+  }
+
   static async getAllRooms(){
-    const result = await executeQuery("SELECT * FROM rooms ORDER BY id ASC");
+    const result = await executeQuery(`
+      SELECT 
+        r.*,
+        rt.name as room_type,
+        rt.base_price
+      FROM rooms r
+      LEFT JOIN room_types rt ON r.room_type_id = rt.id
+      ORDER BY r.id ASC
+    `);
     return result.rows;
   }
 
     // Update room status
   static async updateRoomStatus(roomId: number, status: string) {
     const result = await executeQuery(
-      "UPDATE rooms SET status = $1 WHERE id = $2 RETURNING *",
+      `UPDATE rooms 
+       SET status = $1, 
+           updated_at = CURRENT_TIMESTAMP 
+       WHERE id = $2 
+       RETURNING *`,
       [status, roomId]
     );
-    return result.rows[0] || null;
+    return result.rows[0];
+  }
+
+  // Update booking status
+  static async updateBookingStatus(bookingId: number, status: string) {
+  const result = await executeQuery(
+    `UPDATE bookings 
+     SET status = $1, 
+         updated_at = CURRENT_TIMESTAMP 
+     WHERE id = $2 
+     RETURNING *`,
+    [status, bookingId]
+  );
+  return result.rows[0];
+}
+
+  // --- Room Types Management ---
+  static async createRoomType(roomTypeData: {
+    name: string
+    description: string
+    base_price: number
+    capacity: number
+    amenities: string[]
+    features: string[]
+    image_url: string
+    is_active: boolean
+  }) {
+    try {
+      console.log("Creating room type with data:", roomTypeData);
+      const result = await executeQuery(
+        `
+          INSERT INTO room_types (name, name_en, description, base_price, max_guests, amenities, features, images, is_active)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          RETURNING *
+        `,
+        [
+          roomTypeData.name,
+          roomTypeData.name, // name_en defaults to name
+          roomTypeData.description,
+          roomTypeData.base_price,
+          roomTypeData.capacity, // map capacity to max_guests
+          JSON.stringify(roomTypeData.amenities),
+          JSON.stringify(roomTypeData.features),
+          JSON.stringify([roomTypeData.image_url]),
+          roomTypeData.is_active
+        ]
+      );
+      console.log("Room type created successfully:", result.rows[0]);
+      return result.rows[0];
+    } catch (error) {
+      console.error("Database error in createRoomType:", error);
+      throw error;
+    }
+  }
+
+  static async updateRoomType(roomTypeId: number, roomTypeData: {
+    name?: string
+    description?: string
+    base_price?: number
+    capacity?: number
+    amenities?: string[]
+    features?: string[]
+    image_url?: string
+    is_active?: boolean
+  }) {
+    const fields = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (roomTypeData.name !== undefined) {
+      fields.push(`name = $${paramCount++}`);
+      values.push(roomTypeData.name);
+    }
+    if (roomTypeData.description !== undefined) {
+      fields.push(`description = $${paramCount++}`);
+      values.push(roomTypeData.description);
+    }
+    if (roomTypeData.base_price !== undefined) {
+      fields.push(`base_price = $${paramCount++}`);
+      values.push(roomTypeData.base_price);
+    }
+    if (roomTypeData.capacity !== undefined) {
+      fields.push(`max_guests = $${paramCount++}`);
+      values.push(roomTypeData.capacity);
+    }
+    if (roomTypeData.amenities !== undefined) {
+      fields.push(`amenities = $${paramCount++}`);
+      values.push(JSON.stringify(roomTypeData.amenities));
+    }
+    if (roomTypeData.features !== undefined) {
+      fields.push(`features = $${paramCount++}`);
+      values.push(JSON.stringify(roomTypeData.features));
+    }
+    if (roomTypeData.image_url !== undefined) {
+      fields.push(`images = $${paramCount++}`);
+      values.push(JSON.stringify([roomTypeData.image_url]));
+    }
+    if (roomTypeData.is_active !== undefined) {
+      fields.push(`is_active = $${paramCount++}`);
+      values.push(roomTypeData.is_active);
+    }
+
+    if (fields.length === 0) {
+      throw new Error('No fields to update');
+    }
+
+    fields.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(roomTypeId);
+
+    const result = await executeQuery(
+      `UPDATE room_types SET ${fields.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+      values
+    );
+    return result.rows[0];
+  }
+
+  static async deleteRoomType(roomTypeId: number) {
+    const result = await executeQuery(
+      `DELETE FROM room_types WHERE id = $1 RETURNING *`,
+      [roomTypeId]
+    );
+    return result.rows[0];
+  }
+
+  static async getRoomTypeById(roomTypeId: number) {
+    const result = await executeQuery(
+      `SELECT * FROM room_types WHERE id = $1`,
+      [roomTypeId]
+    );
+    const row = result.rows[0];
+    if (row) {
+      return {
+        ...row,
+        amenities: Array.isArray(row.amenities) ? row.amenities : [],
+        features: [] // No features column in database, return empty array
+      };
+    }
+    return row;
   }
 }
 

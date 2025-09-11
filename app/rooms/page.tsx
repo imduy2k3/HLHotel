@@ -1,78 +1,76 @@
+"use client"
+
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Star, Bath, Bed, Users } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
+import { useEffect, useState } from "react"
+
+interface RoomType {
+  id: number
+  name: string
+  description: string
+  base_price: number
+  capacity: number
+  amenities: string[]
+  features: string[]
+  images: string | string[]
+  is_active: boolean
+}
 
 export default function RoomsPage() {
-  const rooms = [
-    {
-      id: 1,
-      name: "Standard Room",
-      price: "1,800,000",
-      originalPrice: "2,200,000",
-      image: "/images/twin-room-2.jpg",
-      size: "35m²",
-      guests: 2,
-      bed: "2 Twin Beds",
-      amenities: ["Free WiFi", "Air Conditioning", "Mini Bar", "Safe Box", "TV", "City View"],
-      features: ["City View", "Non-smoking", "Room Service", "Daily Housekeeping"],
-      rating: 4.5,
-      reviews: 128,
-    },
-    {
-      id: 2,
-      name: "Deluxe Room",
-      price: "2,500,000",
-      originalPrice: "3,000,000",
-      image: "/images/deluxe-room-1.jpg",
-      size: "45m²",
-      guests: 2,
-      bed: "1 King Bed",
-      amenities: ["Free WiFi", "Premium Amenities", "Mini Bar", "Safe Box", "Smart TV", "Modern Bathroom"],
-      features: ["City View", "Premium Bedding", "Complimentary Breakfast", "Ceiling Fan"],
-      rating: 4.7,
-      reviews: 89,
-      popular: true,
-    },
-    {
-      id: 3,
-      name: "Twin Superior Room",
-      price: "2,200,000",
-      originalPrice: "2,800,000",
-      image: "/images/twin-room-1.jpg",
-      size: "40m²",
-      guests: 2,
-      bed: "2 Twin Beds",
-      amenities: ["Free WiFi", "Air Conditioning", "Mini Bar", "Safe Box", "Smart TV", "Premium Linens"],
-      features: ["Large Windows", "Natural Light", "Modern Furniture", "Landscape Artwork"],
-      rating: 4.6,
-      reviews: 156,
-    },
-    {
-      id: 4,
-      name: "Executive Suite",
-      price: "4,200,000",
-      originalPrice: "5,000,000",
-      image: "/images/hotel-lobby.jpg",
-      size: "75m²",
-      guests: 4,
-      bed: "1 King Bed + Sofa Bed",
-      amenities: [
-        "Free WiFi",
-        "Living Room",
-        "Kitchenette",
-        "Premium Amenities",
-        "Smart TV",
-        "Marble Reception Access",
-      ],
-      features: ["Ocean View", "Separate Living Room", "Butler Service", "Executive Lounge Access"],
-      rating: 4.8,
-      reviews: 56,
-      luxury: true,
-    },
-  ]
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchRoomTypes = async () => {
+      try {
+        const response = await fetch('/api/room-types')
+        if (response.ok) {
+          const data = await response.json()
+          setRoomTypes(data.roomTypes)
+        }
+      } catch (error) {
+        console.error('Error fetching room types:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchRoomTypes()
+  }, [])
+
+  const formatPrice = (price: number) => {
+    return new Intl.NumberFormat("vi-VN").format(price)
+  }
+
+  const getOriginalPrice = (basePrice: number) => {
+    // Add 20% markup for original price display
+    return Math.round(basePrice * 1.2)
+  }
+
+  const getImageUrl = (images: string | string[]) => {
+    let imageUrl = "/placeholder.svg" // default fallback
+    
+    if (images) {
+      if (Array.isArray(images)) {
+        // If images is an array, take the first one
+        imageUrl = images[0]
+      } else if (typeof images === 'string') {
+        // If images is a string
+        imageUrl = images
+      }
+      
+      // Normalize image path - ensure it starts with /
+      if (imageUrl && !imageUrl.startsWith('http') && !imageUrl.startsWith('/')) {
+        imageUrl = '/' + imageUrl.replace(/\\/g, '/')
+      }
+    }
+    
+    return imageUrl
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -124,107 +122,109 @@ export default function RoomsPage() {
       {/* Rooms Grid */}
       <section className="py-20">
         <div className="container mx-auto px-4">
-          <div className="grid lg:grid-cols-2 gap-8">
-            {rooms.map((room) => (
-              <Card
-                key={room.id}
-                className="overflow-hidden hover:shadow-2xl transition-all duration-300 border-0 bg-white relative"
-              >
-                {room.popular && (
-                  <Badge className="absolute top-4 left-4 z-10 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-semibold">
-                    Phổ biến nhất
-                  </Badge>
-                )}
-                {room.luxury && (
-                  <Badge className="absolute top-4 left-4 z-10 bg-gradient-to-r from-purple-600 to-purple-800 text-white font-semibold">
-                    Hạng sang
-                  </Badge>
-                )}
+          {loading ? (
+            <div className="text-center py-12">
+              <div className="text-lg text-gray-600">Đang tải thông tin phòng...</div>
+            </div>
+          ) : (
+            <div className="grid lg:grid-cols-2 gap-8">
+              {roomTypes.map((roomType) => (
+                <Card
+                  key={roomType.id}
+                  className="overflow-hidden hover:shadow-2xl transition-all duration-300 border-0 bg-white relative"
+                >
+                  {roomType.id === 2 && (
+                    <Badge className="absolute top-4 left-4 z-10 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-semibold">
+                      Phổ biến nhất
+                    </Badge>
+                  )}
+                  {roomType.id === 4 && (
+                    <Badge className="absolute top-4 left-4 z-10 bg-gradient-to-r from-purple-600 to-purple-800 text-white font-semibold">
+                      Hạng sang
+                    </Badge>
+                  )}
 
-                <div className="relative h-80">
-                  <Image src={room.image || "/placeholder.svg"} alt={room.name} fill className="object-cover" />
-                  <div className="absolute top-4 right-4 bg-black/80 text-white px-3 py-2 rounded-lg">
-                    <div className="text-sm line-through text-gray-400">{room.originalPrice} VNĐ</div>
-                    <div className="text-lg font-bold text-yellow-400">{room.price} VNĐ/đêm</div>
-                  </div>
-                </div>
-
-                <CardContent className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-2xl font-bold text-black">{room.name}</h3>
-                    <div className="flex items-center space-x-1">
-                      <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                      <span className="font-semibold">{room.rating}</span>
-                      <span className="text-gray-500 text-sm">({room.reviews} đánh giá)</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-4 mb-6 text-sm">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
-                        <Bath className="w-4 h-4 text-yellow-600" />
+                  <div className="relative h-80">
+                    <Image 
+                      src={getImageUrl(roomType.images)} 
+                      alt={roomType.name} 
+                      fill 
+                      className="object-cover" 
+                    />
+                    <div className="absolute top-4 right-4 bg-black/80 text-white px-3 py-2 rounded-lg">
+                      <div className="text-sm line-through text-gray-400">
+                        {formatPrice(getOriginalPrice(roomType.base_price))} VNĐ
                       </div>
-                      <span className="text-gray-600">{room.size}</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
-                        <Users className="w-4 h-4 text-yellow-600" />
+                      <div className="text-lg font-bold text-yellow-400">
+                        {formatPrice(roomType.base_price)} VNĐ/đêm
                       </div>
-                      <span className="text-gray-600">{room.guests} khách</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
-                        <Bed className="w-4 h-4 text-yellow-600" />
-                      </div>
-                      <span className="text-gray-600">{room.bed}</span>
                     </div>
                   </div>
 
-                  <div className="mb-6">
-                    <h4 className="font-semibold text-black mb-3">Tiện nghi phòng:</h4>
-                    <div className="grid grid-cols-2 gap-2">
-                      {room.amenities.map((amenity, index) => (
-                        <div key={index} className="flex items-center space-x-2 text-sm text-gray-600">
-                          <div className="w-2 h-2 bg-yellow-400 rounded-full"></div>
-                          <span>{amenity}</span>
+                  <CardContent className="p-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-2xl font-bold text-black">{roomType.name}</h3>
+                      <div className="flex items-center space-x-1">
+                        <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
+                        <span className="font-semibold">4.5</span>
+                        <span className="text-gray-500 text-sm">(128 đánh giá)</span>
+                      </div>
+                    </div>
+
+                    <div className="mb-4">
+                      <p className="text-gray-600 text-sm">{roomType.description}</p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 mb-6 text-sm">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
+                          <Users className="w-4 h-4 text-yellow-600" />
                         </div>
-                      ))}
+                        <span className="text-gray-600">{roomType.capacity} khách</span>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
+                          <Bed className="w-4 h-4 text-yellow-600" />
+                        </div>
+                        <span className="text-gray-600">Giường đôi</span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mb-6">
-                    <h4 className="font-semibold text-black mb-3">Đặc điểm nổi bật:</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {room.features.map((feature, index) => (
-                        <Badge key={index} variant="outline" className="border-yellow-400 text-yellow-600">
-                          {feature}
-                        </Badge>
-                      ))}
+                    <div className="mb-6">
+                      <h4 className="font-semibold text-black mb-3">Tiện nghi phòng:</h4>
+                      <div className="grid grid-cols-2 gap-2">
+                        {roomType.amenities.slice(0, 6).map((amenity, index) => (
+                          <div key={index} className="flex items-center space-x-2 text-sm text-gray-600">
+                            <div className="w-2 h-2 bg-yellow-400 rounded-full"></div>
+                            <span>{amenity}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex space-x-3">
-                    <Button
-                      className="flex-1 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black hover:from-yellow-500 hover:to-yellow-700 font-semibold"
-                      asChild
-                    >
-                      <Link
-                        href={`/booking?roomType=${room.id === 1 ? "standard" : room.id === 2 ? "deluxe" : room.id === 3 ? "deluxe" : "executive"}`}
+                    {/* Features section removed - not stored in database */}
+
+                    <div className="flex space-x-3">
+                      <Button
+                        className="flex-1 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black hover:from-yellow-500 hover:to-yellow-700 font-semibold"
+                        asChild
                       >
-                        Đặt phòng ngay
-                      </Link>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="border-yellow-400 text-yellow-600 hover:bg-yellow-400 hover:text-black bg-transparent"
-                    >
-                      Xem chi tiết
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                        <Link href={`/booking?roomType=${roomType.id}`}>
+                          Đặt phòng ngay
+                        </Link>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="border-yellow-400 text-yellow-600 hover:bg-yellow-400 hover:text-black bg-transparent"
+                      >
+                        Xem chi tiết
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

@@ -20,6 +20,10 @@ export async function POST(request: Request) {
     // Get room type details
     const roomTypes = await HotelDatabase.getRoomTypes()
     const selectedRoomType = roomTypes.find((rt: any) => rt.id.toString() === roomType)
+    
+    console.log('Available room types:', roomTypes)
+    console.log('Looking for room type:', roomType)
+    console.log('Selected room type:', selectedRoomType)
 
     if (!selectedRoomType) {
       return NextResponse.json({ error: "Invalid room type" }, { status: 400 })

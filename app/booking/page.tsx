@@ -32,7 +32,7 @@ export default function BookingPage() {
     checkOut: formatDate(dayAfterTomorrow), // Default to day after tomorrow
     guests: "2",
     rooms: "1",
-    roomType: "standard",
+    roomType: "1",
     firstName: "",
     lastName: "",
     email: "",
@@ -41,20 +41,95 @@ export default function BookingPage() {
     paymentMethod: "",
   })
 
-  // Set room type from URL params on component mount
-  useEffect(() => {
-    const roomTypeParam = searchParams.get("roomType")
-    if (roomTypeParam) {
-      setBookingData((prev) => ({ ...prev, roomType: roomTypeParam }))
-    }
-  }, []) // Empty dependency array - only run once on mount
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitSuccess, setSubmitSuccess] = useState(false)
+  const [bookingReference, setBookingReference] = useState("")
+  const [submitError, setSubmitError] = useState("")
+  const [roomTypes, setRoomTypes] = useState<Array<{id: string, name: string, price: number, image: string}>>([])
+  const [loading, setLoading] = useState(true)
 
-  const roomTypes = [
-    { id: "standard", name: "Standard Room", price: 1800000 },
-    { id: "deluxe", name: "Deluxe Room", price: 2500000 },
-    { id: "executive", name: "Executive Suite", price: 4200000 },
-    { id: "presidential", name: "Presidential Suite", price: 8500000 },
-  ]
+  // Fetch room types from API
+  useEffect(() => {
+    const fetchRoomTypes = async () => {
+      try {
+        const response = await fetch('/api/room-types')
+        if (response.ok) {
+          const data = await response.json()
+          const formattedRoomTypes = data.roomTypes.map((roomType: any) => {
+            // Handle different image formats from database
+            let imageUrl = "/placeholder.svg" // default fallback
+            
+            if (roomType.images) {
+              if (Array.isArray(roomType.images)) {
+                // If images is an array, take the first one
+                imageUrl = roomType.images[0]
+              } else if (typeof roomType.images === 'string') {
+                // If images is a string
+                imageUrl = roomType.images
+              }
+              
+              // Normalize image path - ensure it starts with /
+              if (imageUrl && !imageUrl.startsWith('http') && !imageUrl.startsWith('/')) {
+                imageUrl = '/' + imageUrl.replace(/\\/g, '/')
+              }
+            }
+            
+            return {
+              id: roomType.id.toString(),
+              name: roomType.name,
+              price: parseFloat(roomType.base_price),
+              image: imageUrl
+            }
+          })
+          setRoomTypes(formattedRoomTypes)
+        } else {
+          console.error('Failed to fetch room types')
+          // Fallback to hardcoded data if API fails
+          setRoomTypes([
+            { id: "1", name: "Standard Room", price: 1800000 },
+            { id: "2", name: "Deluxe Room", price: 2500000 },
+            { id: "3", name: "Suite", price: 4200000 },
+            { id: "4", name: "Twin Room", price: 2000000 },
+            { id: "5", name: "Family Room", price: 3500000 },
+          ])
+        }
+      } catch (error) {
+        console.error('Error fetching room types:', error)
+        // Fallback to hardcoded data if API fails
+        setRoomTypes([
+          { id: "1", name: "Standard Room", price: 1800000 },
+          { id: "2", name: "Deluxe Room", price: 2500000 },
+          { id: "3", name: "Suite", price: 4200000 },
+          { id: "4", name: "Twin Room", price: 2000000 },
+          { id: "5", name: "Family Room", price: 3500000 },
+        ])
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchRoomTypes()
+  }, [])
+
+  // Set room type from URL params after room types are loaded
+  useEffect(() => {
+    if (!loading && roomTypes.length > 0) {
+      const roomTypeParam = searchParams.get("roomType")
+      if (roomTypeParam) {
+        // Check if the room type exists in the fetched data
+        const roomTypeExists = roomTypes.find(rt => rt.id === roomTypeParam)
+        if (roomTypeExists) {
+          setBookingData((prev) => ({ ...prev, roomType: roomTypeParam }))
+        } else {
+          // If room type doesn't exist, set to first available room type
+          setBookingData((prev) => ({ ...prev, roomType: roomTypes[0].id }))
+        }
+      } else {
+        // If no room type in URL, set to first available room type
+        setBookingData((prev) => ({ ...prev, roomType: roomTypes[0].id }))
+      }
+    }
+  }, [loading, roomTypes, searchParams])
 
   // Function to check if booking is made 30 days in advance
   const isEarlyBooking = useCallback(() => {
@@ -145,9 +220,45 @@ export default function BookingPage() {
     if (step > 1) setStep(step - 1)
   }
 
-  const handleSubmit = () => {
-    // Handle booking submission
-    alert("Đặt phòng thành công! Chúng tôi sẽ liên hệ với bạn sớm nhất.")
+  const handleSubmit = async () => {
+    setIsSubmitting(true)
+    setSubmitError("")
+    
+    try {
+      const response = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          firstName: bookingData.firstName,
+          lastName: bookingData.lastName,
+          email: bookingData.email,
+          phone: bookingData.phone,
+          roomType: bookingData.roomType,
+          checkIn: bookingData.checkIn,
+          checkOut: bookingData.checkOut,
+          adults: bookingData.guests,
+          children: "0",
+          rooms: bookingData.rooms,
+          specialRequests: bookingData.specialRequests,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(result.error || 'Failed to create booking')
+      }
+
+      setBookingReference(result.bookingReference)
+      setSubmitSuccess(true)
+    } catch (error) {
+      console.error('Booking submission error:', error)
+      setSubmitError(error instanceof Error ? error.message : 'Có lỗi xảy ra khi đặt phòng. Vui lòng thử lại.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   // Validate and update check-in date
@@ -378,22 +489,28 @@ export default function BookingPage() {
                       </div>
                       <div>
                         <Label htmlFor="roomType">Loại phòng</Label>
-                        <Select
-                          value={bookingData.roomType}
-                          onValueChange={(value) => handleInputChange("roomType", value)}
-                        >
-                          <SelectTrigger className="mt-1">
-                            <SelectValue placeholder="Chọn loại phòng" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {roomTypes.map((room) => (
-                              <SelectItem key={room.id} value={room.id}>
-                                {room.name} - {formatPrice(room.price)} VNĐ/đêm
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {searchParams.get("roomType") && (
+                        {loading ? (
+                          <div className="mt-1 p-3 border rounded-md bg-gray-50 text-center text-gray-500">
+                            Đang tải danh sách phòng...
+                          </div>
+                        ) : (
+                          <Select
+                            value={bookingData.roomType}
+                            onValueChange={(value) => handleInputChange("roomType", value)}
+                          >
+                            <SelectTrigger className="mt-1">
+                              <SelectValue placeholder="Chọn loại phòng" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {roomTypes.map((room) => (
+                                <SelectItem key={room.id} value={room.id}>
+                                  {room.name} - {formatPrice(room.price)} VNĐ/đêm
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        {searchParams.get("roomType") && !loading && (
                           <p className="text-xs text-blue-600 mt-1">
                             💡 Loại phòng được chọn từ trang chủ, bạn có thể thay đổi tùy ý
                           </p>
@@ -548,14 +665,54 @@ export default function BookingPage() {
                     </>
                   )}
 
+                  {/* Success Message */}
+                  {submitSuccess && (
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-6 mb-6">
+                      <div className="flex items-center space-x-3">
+                        <Check className="w-8 h-8 text-green-600" />
+                        <div>
+                          <h3 className="text-lg font-semibold text-green-800">Đặt phòng thành công!</h3>
+                          <p className="text-green-700 mt-1">
+                            Mã đặt phòng của bạn: <span className="font-bold">{bookingReference}</span>
+                          </p>
+                          <p className="text-green-600 text-sm mt-2">
+                            Chúng tôi sẽ gửi email xác nhận đến {bookingData.email} trong vài phút tới.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Error Message */}
+                  {submitError && (
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-6 mb-6">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
+                          <span className="text-red-600 font-bold">!</span>
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-semibold text-red-800">Có lỗi xảy ra</h3>
+                          <p className="text-red-700 mt-1">{submitError}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex justify-between pt-6">
-                    {step > 1 && (
+                    {step > 1 && !submitSuccess && (
                       <Button variant="outline" onClick={handlePrevious}>
                         Quay lại
                       </Button>
                     )}
                     <div className="ml-auto">
-                      {step < 3 ? (
+                      {submitSuccess ? (
+                        <Button
+                          onClick={() => window.location.href = '/'}
+                          className="bg-gradient-to-r from-yellow-400 to-yellow-600 text-black hover:from-yellow-500 hover:to-yellow-700"
+                        >
+                          Về trang chủ
+                        </Button>
+                      ) : step < 3 ? (
                         <Button
                           onClick={handleNext}
                           className="bg-gradient-to-r from-yellow-400 to-yellow-600 text-black hover:from-yellow-500 hover:to-yellow-700"
@@ -574,9 +731,9 @@ export default function BookingPage() {
                         <Button
                           onClick={handleSubmit}
                           className="bg-gradient-to-r from-yellow-400 to-yellow-600 text-black hover:from-yellow-500 hover:to-yellow-700"
-                          disabled={!bookingData.paymentMethod}
+                          disabled={!bookingData.paymentMethod || isSubmitting}
                         >
-                          Xác nhận đặt phòng
+                          {isSubmitting ? "Đang xử lý..." : "Xác nhận đặt phòng"}
                         </Button>
                       )}
                     </div>
