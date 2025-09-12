@@ -366,6 +366,140 @@ export class HotelDatabase {
   return stats;
 }
 
+  // Get current guests statistics (khách đang lưu trú)
+  static async getCurrentGuestsStats() {
+    const stats = {
+      totalCurrentGuests: 0,
+      totalRoomsOccupied: 0,
+      guestsByRoomType: [],
+      guestsByCheckInDate: [],
+      averageStayDuration: 0,
+      totalRevenueToday: 0,
+      guestsByNationality: [],
+      guestsByAgeGroup: []
+    };
+
+    try {
+      // Total current guests (checked in)
+      const currentGuestsResult = await executeQuery(`
+        SELECT COUNT(*) as count 
+        FROM bookings b
+        WHERE b.status = 'checked_in'
+      `);
+      stats.totalCurrentGuests = parseInt(currentGuestsResult.rows[0]?.count || "0");
+
+      // Total rooms occupied
+      const occupiedRoomsResult = await executeQuery(`
+        SELECT COUNT(DISTINCT ra.room_id) as count
+        FROM room_assignments ra
+        WHERE ra.status = 'checked_in'
+      `);
+      stats.totalRoomsOccupied = parseInt(occupiedRoomsResult.rows[0]?.count || "0");
+
+      // Guests by room type
+      const guestsByRoomTypeResult = await executeQuery(`
+        SELECT 
+          rt.name as room_type_name,
+          COUNT(*) as guest_count,
+          SUM(b.total_amount) as total_revenue
+        FROM bookings b
+        JOIN room_types rt ON b.room_type_id = rt.id
+        WHERE b.status = 'checked_in'
+        GROUP BY rt.id, rt.name
+        ORDER BY guest_count DESC
+      `);
+      stats.guestsByRoomType = guestsByRoomTypeResult.rows;
+
+      // Guests by check-in date
+      const guestsByCheckInResult = await executeQuery(`
+        SELECT 
+          b.check_in_date,
+          COUNT(*) as guest_count
+        FROM bookings b
+        WHERE b.status = 'checked_in'
+        GROUP BY b.check_in_date
+        ORDER BY b.check_in_date DESC
+        LIMIT 7
+      `);
+      stats.guestsByCheckInDate = guestsByCheckInResult.rows;
+
+      // Average stay duration
+      const avgStayResult = await executeQuery(`
+        SELECT AVG(total_nights) as avg_nights
+        FROM bookings
+        WHERE status = 'checked_in'
+      `);
+      stats.averageStayDuration = parseFloat(avgStayResult.rows[0]?.avg_nights || "0");
+
+      // Total revenue from current guests
+      const revenueResult = await executeQuery(`
+        SELECT SUM(total_amount) as total_revenue
+        FROM bookings
+        WHERE status = 'checked_in'
+      `);
+      stats.totalRevenueToday = parseFloat(revenueResult.rows[0]?.total_revenue || "0");
+
+      // Guests by nationality (if we have this data)
+      const nationalityResult = await executeQuery(`
+        SELECT 
+          COALESCE(c.nationality, 'Không xác định') as nationality,
+          COUNT(*) as guest_count
+        FROM bookings b
+        JOIN customers c ON b.customer_id = c.id
+        WHERE b.status = 'checked_in'
+        GROUP BY c.nationality
+        ORDER BY guest_count DESC
+      `);
+      stats.guestsByNationality = nationalityResult.rows;
+
+      // Guests by age group (estimated from booking data)
+      const ageGroupResult = await executeQuery(`
+        SELECT 
+          CASE 
+            WHEN b.adults = 1 THEN 'Độc thân'
+            WHEN b.adults = 2 AND b.children = 0 THEN 'Cặp đôi'
+            WHEN b.adults = 2 AND b.children > 0 THEN 'Gia đình nhỏ'
+            WHEN b.adults > 2 OR b.children > 2 THEN 'Gia đình lớn'
+            ELSE 'Khác'
+          END as age_group,
+          COUNT(*) as guest_count
+        FROM bookings b
+        WHERE b.status = 'checked_in'
+        GROUP BY age_group
+        ORDER BY guest_count DESC
+      `);
+      stats.guestsByAgeGroup = ageGroupResult.rows;
+
+    } catch (error) {
+      console.error("Error getting current guests stats:", error);
+    }
+
+    return stats;
+  }
+
+  // Get detailed current guests list
+  static async getCurrentGuests() {
+    const result = await executeQuery(`
+      SELECT 
+        b.*,
+        c.first_name, c.last_name, c.email, c.phone,
+        CONCAT(c.first_name, ' ', c.last_name) as customer_name,
+        rt.name as room_type_name,
+        COALESCE(ra.room_id, NULL) as room_id,
+        COALESCE(r.room_number, NULL) as room_number,
+        ra.actual_check_in,
+        ra.status as room_assignment_status
+      FROM bookings b
+      LEFT JOIN customers c ON b.customer_id = c.id
+      LEFT JOIN room_types rt ON b.room_type_id = rt.id
+      LEFT JOIN room_assignments ra ON b.id = ra.booking_id
+      LEFT JOIN rooms r ON ra.room_id = r.id
+      WHERE b.status = 'checked_in'
+      ORDER BY ra.actual_check_in DESC
+    `);
+    return result.rows;
+  }
+
   static async getAllBookings() {
     const result = await executeQuery(`
       SELECT 
@@ -479,6 +613,146 @@ export class HotelDatabase {
   );
   return result.rows[0];
 }
+
+  // Auto assign room to booking
+  static async autoAssignRoom(bookingId: number) {
+    // Get booking details
+    const bookingResult = await executeQuery(
+      `SELECT b.*, rt.name as room_type_name 
+       FROM bookings b 
+       JOIN room_types rt ON b.room_type_id = rt.id 
+       WHERE b.id = $1`,
+      [bookingId]
+    );
+    
+    if (bookingResult.rows.length === 0) {
+      throw new Error('Booking not found');
+    }
+    
+    const booking = bookingResult.rows[0];
+    
+    // Get available rooms for this booking
+    const availableRooms = await this.getAvailableRooms(
+      booking.check_in_date,
+      booking.check_out_date,
+      booking.room_type_id
+    );
+    
+    if (availableRooms.length === 0) {
+      throw new Error('No available rooms for this booking');
+    }
+    
+    // Assign the first available room
+    const roomToAssign = availableRooms[0];
+    
+    // Create room assignment
+    const assignmentResult = await executeQuery(
+      `INSERT INTO room_assignments (booking_id, room_id, check_in_date, check_out_date, status)
+       VALUES ($1, $2, $3, $4, 'assigned')
+       RETURNING *`,
+      [bookingId, roomToAssign.id, booking.check_in_date, booking.check_out_date]
+    );
+    
+    return assignmentResult.rows[0];
+  }
+
+  // Check in customer (auto assign room if not assigned)
+  static async checkInCustomer(bookingId: number) {
+    // Check if room is already assigned
+    const existingAssignment = await executeQuery(
+      `SELECT * FROM room_assignments WHERE booking_id = $1`,
+      [bookingId]
+    );
+    
+    let assignment;
+    if (existingAssignment.rows.length === 0) {
+      // Auto assign room first
+      assignment = await this.autoAssignRoom(bookingId);
+    } else {
+      assignment = existingAssignment.rows[0];
+    }
+    
+    // Update room assignment status to checked_in
+    const updateAssignment = await executeQuery(
+      `UPDATE room_assignments 
+       SET status = 'checked_in', actual_check_in = CURRENT_TIMESTAMP
+       WHERE booking_id = $1
+       RETURNING *`,
+      [bookingId]
+    );
+    
+    // Update booking status
+    const updateBooking = await this.updateBookingStatus(bookingId, 'checked_in');
+    
+    // Update room status to occupied
+    await this.updateRoomStatus(assignment.room_id, 'occupied');
+    
+    return {
+      booking: updateBooking,
+      assignment: updateAssignment.rows[0]
+    };
+  }
+
+  // Check out customer
+  static async checkOutCustomer(bookingId: number) {
+    // Get room assignment
+    const assignmentResult = await executeQuery(
+      `SELECT * FROM room_assignments WHERE booking_id = $1`,
+      [bookingId]
+    );
+    
+    if (assignmentResult.rows.length === 0) {
+      throw new Error('No room assignment found for this booking');
+    }
+    
+    const assignment = assignmentResult.rows[0];
+    
+    // Update room assignment status to checked_out
+    const updateAssignment = await executeQuery(
+      `UPDATE room_assignments 
+       SET status = 'checked_out', actual_check_out = CURRENT_TIMESTAMP
+       WHERE booking_id = $1
+       RETURNING *`,
+      [bookingId]
+    );
+    
+    // Update booking status
+    const updateBooking = await this.updateBookingStatus(bookingId, 'checked_out');
+    
+    // Update room status to cleaning
+    await this.updateRoomStatus(assignment.room_id, 'cleaning');
+    
+    return {
+      booking: updateBooking,
+      assignment: updateAssignment.rows[0]
+    };
+  }
+
+  // Cancel booking (auto update room status)
+  static async cancelBooking(bookingId: number) {
+    // Get room assignment if exists
+    const assignmentResult = await executeQuery(
+      `SELECT * FROM room_assignments WHERE booking_id = $1`,
+      [bookingId]
+    );
+    
+    // Update booking status
+    const updateBooking = await this.updateBookingStatus(bookingId, 'cancelled');
+    
+    // If room was assigned, update room status back to available
+    if (assignmentResult.rows.length > 0) {
+      const assignment = assignmentResult.rows[0];
+      await this.updateRoomStatus(assignment.room_id, 'available');
+      
+      // Remove room assignment
+      await executeQuery(
+        `DELETE FROM room_assignments WHERE booking_id = $1`,
+        [bookingId]
+      );
+    }
+    
+    return updateBooking;
+  }
 
   // --- Room Types Management ---
   static async createRoomType(roomTypeData: {

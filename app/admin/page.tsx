@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { Users, Calendar, DollarSign, Star, Hotel, Settings, BarChart3, Eye, Edit, Trash2, Plus, LogOut } from 'lucide-react'
+import { Users, Calendar, DollarSign, Star, Hotel, Settings, BarChart3, Eye, Edit, Trash2, Plus, LogOut, Check } from 'lucide-react'
 
 // Predefined amenities and features for room form
 const PREDEFINED_AMENITIES = [
@@ -90,7 +90,6 @@ interface Customer {
   email: string
   phone: string
   customer_type: string
-  loyalty_points: number
   created_at: string
 }
 
@@ -120,12 +119,85 @@ interface RoomType {
   updated_at: string
 }
 
+// BookingTable Component
+function BookingTable({ bookings, updateBookingStatus, formatPrice, getStatusBadge }: {
+  bookings: Booking[]
+  updateBookingStatus: (id: number, status: string) => void
+  formatPrice: (price: number) => string
+  getStatusBadge: (status: string) => JSX.Element
+}) {
+  if (bookings.length === 0) {
+    return (
+      <div className="text-center py-8 text-gray-500">
+        Không có đặt phòng nào
+      </div>
+    )
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b">
+            <th className="text-left py-3 px-4">Mã đặt phòng</th>
+            <th className="text-left py-3 px-4">Khách hàng</th>
+            <th className="text-left py-3 px-4">Loại phòng</th>
+            <th className="text-left py-3 px-4">Ngày</th>
+            <th className="text-left py-3 px-4">Tổng tiền</th>
+            <th className="text-left py-3 px-4">Trạng thái</th>
+            <th className="text-left py-3 px-4">Hành động</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bookings.map((booking) => (
+            <tr key={booking.id} className="border-b hover:bg-gray-50">
+              <td className="py-3 px-4 font-medium">{booking.booking_reference}</td>
+              <td className="py-3 px-4">
+                <div>
+                  <div className="font-medium">{booking.customer_name}</div>
+                  <div className="text-gray-500 text-xs">{booking.customer_email}</div>
+                </div>
+              </td>
+              <td className="py-3 px-4">{booking.room_type_name}</td>
+              <td className="py-3 px-4">
+                <div className="text-xs">
+                  <div>Nhận: {new Date(booking.check_in_date).toLocaleDateString("vi-VN")}</div>
+                  <div>Trả: {new Date(booking.check_out_date).toLocaleDateString("vi-VN")}</div>
+                </div>
+              </td>
+              <td className="py-3 px-4 font-medium">{formatPrice(booking.total_amount)} VNĐ</td>
+              <td className="py-3 px-4">{getStatusBadge(booking.status)}</td>
+              <td className="py-3 px-4">
+                <div className="flex space-x-2">
+                  <select
+                    value={booking.status}
+                    onChange={(e) => updateBookingStatus(booking.id, e.target.value)}
+                    className="text-xs border rounded px-2 py-1"
+                  >
+                    <option value="pending">Chờ xác nhận</option>
+                    <option value="confirmed">Đã xác nhận</option>
+                    <option value="checked_in">Đã nhận phòng</option>
+                    <option value="checked_out">Đã trả phòng</option>
+                    <option value="cancelled">Đã hủy</option>
+                  </select>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [bookings, setBookings] = useState<Booking[]>([])
+  const [currentGuests, setCurrentGuests] = useState<any[]>([])
+  const [currentGuestsStats, setCurrentGuestsStats] = useState<any>(null)
   const [customers, setCustomers] = useState<Customer[]>([])
   const [rooms, setRooms] = useState<Room[]>([])
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
@@ -217,6 +289,20 @@ export default function AdminPage() {
         setBookings(bookingsData.bookings)
       }
 
+      // Load current guests
+      const currentGuestsResponse = await fetch("/api/admin/current-guests")
+      if (currentGuestsResponse.ok) {
+        const currentGuestsData = await currentGuestsResponse.json()
+        setCurrentGuests(currentGuestsData.currentGuests)
+      }
+
+      // Load current guests stats
+      const currentGuestsStatsResponse = await fetch("/api/admin/current-guests-stats")
+      if (currentGuestsStatsResponse.ok) {
+        const currentGuestsStatsData = await currentGuestsStatsResponse.json()
+        setCurrentGuestsStats(currentGuestsStatsData.stats)
+      }
+
       // Load customers
       const customersResponse = await fetch("/api/admin/customers")
       if (customersResponse.ok) {
@@ -246,15 +332,36 @@ export default function AdminPage() {
 
   const updateBookingStatus = async (bookingId: number, status: string) => {
     try {
-      const response = await fetch("/api/admin/bookings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId, status }),
-      })
+      // Use new booking actions API for check-in, check-out, and cancel
+      if (['checked_in', 'checked_out', 'cancelled'].includes(status)) {
+        const action = status === 'checked_in' ? 'check_in' : 
+                      status === 'checked_out' ? 'check_out' : 'cancel'
+        
+        const response = await fetch("/api/admin/booking-actions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bookingId, action }),
+        })
 
-      if (response.ok) {
-        loadDashboardData()
-        alert("Cập nhật trạng thái thành công!")
+        if (response.ok) {
+          loadDashboardData()
+          alert(`Thực hiện ${action === 'check_in' ? 'nhận phòng' : action === 'check_out' ? 'trả phòng' : 'hủy đặt phòng'} thành công!`)
+        } else {
+          const errorData = await response.json()
+          alert(`Lỗi: ${errorData.error}`)
+        }
+      } else {
+        // Use old API for other status updates
+        const response = await fetch("/api/admin/bookings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bookingId, status }),
+        })
+
+        if (response.ok) {
+          loadDashboardData()
+          alert("Cập nhật trạng thái thành công!")
+        }
       }
     } catch (error) {
       console.error("Error updating booking status:", error)
@@ -740,8 +847,9 @@ export default function AdminPage() {
 
         {/* Main Content */}
         <Tabs defaultValue="bookings" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5">
+          <TabsList className="grid w-full grid-cols-6">
             <TabsTrigger value="bookings">Đặt phòng</TabsTrigger>
+            <TabsTrigger value="current-guests">Khách đang lưu trú</TabsTrigger>
             <TabsTrigger value="customers">Khách hàng</TabsTrigger>
             <TabsTrigger value="rooms">Phòng</TabsTrigger>
             <TabsTrigger value="room-types">Loại phòng</TabsTrigger>
@@ -750,77 +858,323 @@ export default function AdminPage() {
 
           {/* Bookings Tab */}
           <TabsContent value="bookings">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Calendar className="w-5 h-5" />
-                    <span>Quản lý đặt phòng</span>
-                  </div>
-                  <div className="text-sm text-gray-500">
-                    Tổng: {bookings.length} đơn đặt phòng
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {loading ? (
-                  <div className="text-center py-8">Đang tải...</div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-left py-3 px-4">Mã đặt phòng</th>
-                          <th className="text-left py-3 px-4">Khách hàng</th>
-                          <th className="text-left py-3 px-4">Loại phòng</th>
-                          <th className="text-left py-3 px-4">Ngày</th>
-                          <th className="text-left py-3 px-4">Tổng tiền</th>
-                          <th className="text-left py-3 px-4">Trạng thái</th>
-                          <th className="text-left py-3 px-4">Hành động</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {bookings.map((booking) => (
-                          <tr key={booking.id} className="border-b hover:bg-gray-50">
-                            <td className="py-3 px-4 font-medium">{booking.booking_reference}</td>
-                            <td className="py-3 px-4">
-                              <div>
-                                <div className="font-medium">{booking.customer_name}</div>
-                                <div className="text-gray-500 text-xs">{booking.customer_email}</div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-4">{booking.room_type_name}</td>
-                            <td className="py-3 px-4">
-                              <div className="text-xs">
-                                <div>Nhận: {new Date(booking.check_in_date).toLocaleDateString("vi-VN")}</div>
-                                <div>Trả: {new Date(booking.check_out_date).toLocaleDateString("vi-VN")}</div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-4 font-medium">{formatPrice(booking.total_amount)} VNĐ</td>
-                            <td className="py-3 px-4">{getStatusBadge(booking.status)}</td>
-                            <td className="py-3 px-4">
-                              <div className="flex space-x-2">
-                                <select
-                                  value={booking.status}
-                                  onChange={(e) => updateBookingStatus(booking.id, e.target.value)}
-                                  className="text-xs border rounded px-2 py-1"
-                                >
-                                  <option value="pending">Chờ xác nhận</option>
-                                  <option value="confirmed">Đã xác nhận</option>
-                                  <option value="checked_in">Đã nhận phòng</option>
-                                  <option value="checked_out">Đã trả phòng</option>
-                                  <option value="cancelled">Đã hủy</option>
-                                </select>
-                              </div>
-                            </td>
-                          </tr>
+            <div className="space-y-6">
+              {/* Booking Status Tabs */}
+              <Tabs defaultValue="pending" className="space-y-4">
+                <TabsList className="grid w-full grid-cols-4">
+                  <TabsTrigger value="pending">Chờ xác nhận ({bookings.filter(b => b.status === 'pending').length})</TabsTrigger>
+                  <TabsTrigger value="active">Đang sử dụng ({bookings.filter(b => ['confirmed', 'checked_in'].includes(b.status)).length})</TabsTrigger>
+                  <TabsTrigger value="completed">Hoàn thành ({bookings.filter(b => ['checked_out', 'cancelled'].includes(b.status)).length})</TabsTrigger>
+                  <TabsTrigger value="all">Tất cả ({bookings.length})</TabsTrigger>
+                </TabsList>
+
+                {/* Pending Bookings */}
+                <TabsContent value="pending">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center space-x-2">
+                        <Calendar className="w-5 h-5" />
+                        <span>Đặt phòng chờ xác nhận</span>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {loading ? (
+                        <div className="text-center py-8">Đang tải...</div>
+                      ) : (
+                        <BookingTable 
+                          bookings={bookings.filter(b => b.status === 'pending')}
+                          updateBookingStatus={updateBookingStatus}
+                          formatPrice={formatPrice}
+                          getStatusBadge={getStatusBadge}
+                        />
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* Active Bookings (Confirmed + Checked In) */}
+                <TabsContent value="active">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center space-x-2">
+                        <Users className="w-5 h-5" />
+                        <span>Đặt phòng đang sử dụng</span>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {loading ? (
+                        <div className="text-center py-8">Đang tải...</div>
+                      ) : (
+                        <BookingTable 
+                          bookings={bookings.filter(b => ['confirmed', 'checked_in'].includes(b.status))}
+                          updateBookingStatus={updateBookingStatus}
+                          formatPrice={formatPrice}
+                          getStatusBadge={getStatusBadge}
+                        />
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* Completed Bookings (Checked Out + Cancelled) */}
+                <TabsContent value="completed">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center space-x-2">
+                        <Check className="w-5 h-5" />
+                        <span>Đặt phòng hoàn thành</span>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {loading ? (
+                        <div className="text-center py-8">Đang tải...</div>
+                      ) : (
+                        <BookingTable 
+                          bookings={bookings.filter(b => ['checked_out', 'cancelled'].includes(b.status))}
+                          updateBookingStatus={updateBookingStatus}
+                          formatPrice={formatPrice}
+                          getStatusBadge={getStatusBadge}
+                        />
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* All Bookings */}
+                <TabsContent value="all">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2">
+                          <Calendar className="w-5 h-5" />
+                          <span>Tất cả đặt phòng</span>
+                        </div>
+                        <div className="text-sm text-gray-500">
+                          Tổng: {bookings.length} đơn đặt phòng
+                        </div>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {loading ? (
+                        <div className="text-center py-8">Đang tải...</div>
+                      ) : (
+                        <BookingTable 
+                          bookings={bookings}
+                          updateBookingStatus={updateBookingStatus}
+                          formatPrice={formatPrice}
+                          getStatusBadge={getStatusBadge}
+                        />
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              </Tabs>
+            </div>
+          </TabsContent>
+
+          {/* Current Guests Tab */}
+          <TabsContent value="current-guests">
+            <div className="space-y-6">
+              {/* Statistics Cards */}
+              {currentGuestsStats && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <Card>
+                    <CardContent className="p-6">
+                      <div className="flex items-center space-x-2">
+                        <Users className="w-8 h-8 text-blue-600" />
+                        <div>
+                          <p className="text-sm font-medium text-gray-600">Tổng khách đang lưu trú</p>
+                          <p className="text-2xl font-bold text-blue-600">{currentGuestsStats.totalCurrentGuests}</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-6">
+                      <div className="flex items-center space-x-2">
+                        <Hotel className="w-8 h-8 text-green-600" />
+                        <div>
+                          <p className="text-sm font-medium text-gray-600">Phòng đang sử dụng</p>
+                          <p className="text-2xl font-bold text-green-600">{currentGuestsStats.totalRoomsOccupied}</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-6">
+                      <div className="flex items-center space-x-2">
+                        <DollarSign className="w-8 h-8 text-yellow-600" />
+                        <div>
+                          <p className="text-sm font-medium text-gray-600">Doanh thu hiện tại</p>
+                          <p className="text-2xl font-bold text-yellow-600">{formatPrice(currentGuestsStats.totalRevenueToday)} VNĐ</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-6">
+                      <div className="flex items-center space-x-2">
+                        <BarChart3 className="w-8 h-8 text-purple-600" />
+                        <div>
+                          <p className="text-sm font-medium text-gray-600">Thời gian lưu trú TB</p>
+                          <p className="text-2xl font-bold text-purple-600">{currentGuestsStats.averageStayDuration.toFixed(1)} đêm</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {/* Detailed Statistics */}
+              {currentGuestsStats && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Guests by Room Type */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-lg">Khách theo loại phòng</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {currentGuestsStats.guestsByRoomType.map((item: any, index: number) => (
+                          <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                            <div>
+                              <p className="font-medium">{item.room_type_name}</p>
+                              <p className="text-sm text-gray-600">{item.guest_count} khách</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-bold text-green-600">{formatPrice(item.total_revenue)} VNĐ</p>
+                            </div>
+                          </div>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Guests by Age Group */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-lg">Khách theo nhóm tuổi</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {currentGuestsStats.guestsByAgeGroup.map((item: any, index: number) => (
+                          <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                            <p className="font-medium">{item.age_group}</p>
+                            <p className="font-bold text-blue-600">{item.guest_count} khách</p>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {/* Current Guests List */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <Users className="w-5 h-5" />
+                      <span>Danh sách khách đang lưu trú</span>
+                    </div>
+                    <div className="text-sm text-gray-500">
+                      Tổng: {currentGuests.length} khách
+                    </div>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {loading ? (
+                    <div className="text-center py-8">Đang tải...</div>
+                  ) : currentGuests.length === 0 ? (
+                    <div className="text-center py-8 text-gray-500">Không có khách đang lưu trú</div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b">
+                            <th className="text-left py-3 px-4 font-medium">Mã đặt phòng</th>
+                            <th className="text-left py-3 px-4 font-medium">Khách hàng</th>
+                            <th className="text-left py-3 px-4 font-medium">Loại phòng</th>
+                            <th className="text-left py-3 px-4 font-medium">Số phòng</th>
+                            <th className="text-left py-3 px-4 font-medium">Ngày nhận phòng</th>
+                            <th className="text-left py-3 px-4 font-medium">Thời gian lưu trú</th>
+                            <th className="text-left py-3 px-4 font-medium">Tổng tiền</th>
+                            <th className="text-left py-3 px-4 font-medium">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {currentGuests.map((guest) => (
+                            <tr key={guest.id} className="border-b hover:bg-gray-50">
+                              <td className="py-3 px-4 font-medium">{guest.booking_reference}</td>
+                              <td className="py-3 px-4">
+                                <div>
+                                  <div className="font-medium">{guest.customer_name}</div>
+                                  <div className="text-gray-500 text-xs">{guest.email}</div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">{guest.room_type_name}</td>
+                              <td className="py-3 px-4">
+                                {guest.room_number ? `Phòng ${guest.room_number}` : 'Chưa xếp phòng'}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="text-xs">
+                                  <div>Nhận: {new Date(guest.check_in_date).toLocaleDateString("vi-VN")}</div>
+                                  <div>Trả: {new Date(guest.check_out_date).toLocaleDateString("vi-VN")}</div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">{guest.total_nights} đêm</td>
+                              <td className="py-3 px-4 font-medium">{formatPrice(guest.total_amount)} VNĐ</td>
+                              <td className="py-3 px-4">
+                                <div className="flex space-x-2">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => updateBookingStatus(guest.id, 'checked_out')}
+                                    className="text-xs"
+                                  >
+                                    Trả phòng
+                                  </Button>
+                                  {!guest.room_number && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={async () => {
+                                        try {
+                                          const response = await fetch("/api/admin/booking-actions", {
+                                            method: "POST",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ bookingId: guest.id, action: 'auto_assign' }),
+                                          })
+                                          if (response.ok) {
+                                            loadDashboardData()
+                                            alert("Tự động xếp phòng thành công!")
+                                          } else {
+                                            const errorData = await response.json()
+                                            alert(`Lỗi: ${errorData.error}`)
+                                          }
+                                        } catch (error) {
+                                          alert("Có lỗi xảy ra!")
+                                        }
+                                      }}
+                                      className="text-xs"
+                                    >
+                                      Xếp phòng
+                                    </Button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
 
           {/* Customers Tab */}
@@ -844,7 +1198,6 @@ export default function AdminPage() {
                           <th className="text-left py-3 px-4">Email</th>
                           <th className="text-left py-3 px-4">Điện thoại</th>
                           <th className="text-left py-3 px-4">Loại KH</th>
-                          <th className="text-left py-3 px-4">Điểm tích lũy</th>
                           <th className="text-left py-3 px-4">Ngày tạo</th>
                           <th className="text-left py-3 px-4">Thao tác</th>
                         </tr>
@@ -872,7 +1225,6 @@ export default function AdminPage() {
                                 {customer.customer_type === "regular" && "Thường"}
                               </Badge>
                             </td>
-                            <td className="py-3 px-4">{customer.loyalty_points}</td>
                             <td className="py-3 px-4">
                               {new Date(customer.created_at).toLocaleDateString("vi-VN")}
                             </td>
