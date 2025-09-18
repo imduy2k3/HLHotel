@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS room_types (
     amenities JSON,
     features JSON,
     images JSON,
+    image_url VARCHAR(500),
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

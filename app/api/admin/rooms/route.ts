@@ -67,3 +67,54 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Failed to delete room" }, { status: 500 })
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url)
+    const id = searchParams.get('id')
+
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: 'Room ID is required' },
+        { status: 400 }
+      )
+    }
+
+    // Check if room has any active bookings
+    const bookingCheck = await HotelDatabase.executeQuery(
+      'SELECT COUNT(*) as count FROM room_assignments ra JOIN bookings b ON ra.booking_id = b.id WHERE ra.room_id = $1 AND b.status IN ($2, $3)',
+      [id, 'confirmed', 'checked_in']
+    )
+
+    if (parseInt(bookingCheck.rows[0].count) > 0) {
+      return NextResponse.json(
+        { success: false, error: 'Cannot delete room with active bookings' },
+        { status: 400 }
+      )
+    }
+
+    // Delete room
+    const result = await HotelDatabase.executeQuery(
+      'DELETE FROM rooms WHERE id = $1 RETURNING *',
+      [id]
+    )
+
+    if (result.rows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'Room not found' },
+        { status: 404 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Room deleted successfully'
+    })
+  } catch (error) {
+    console.error('Error deleting room:', error)
+    return NextResponse.json(
+      { success: false, error: 'Failed to delete room' },
+      { status: 500 }
+    )
+  }
+}

@@ -87,10 +87,117 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Room type ID is required" }, { status: 400 })
     }
 
+<<<<<<< Updated upstream
     const roomType = await HotelDatabase.deleteRoomType(parseInt(id))
     return NextResponse.json({ roomType })
   } catch (error) {
     console.error("Error deleting room type:", error)
     return NextResponse.json({ error: "Failed to delete room type" }, { status: 500 })
+=======
+    const allowedFields = [
+      'name', 'name_en', 'description', 'description_en', 'base_price',
+      'amenities', 'features', 'images', 'image_url', 'is_active'
+    ]
+    
+    const updateFields = []
+    const params = []
+    let paramCount = 0
+
+    for (const [key, value] of Object.entries(updateData)) {
+      if (allowedFields.includes(key)) {
+        updateFields.push(`${key} = $${++paramCount}`)
+        // Handle JSON fields
+        if (['amenities', 'features', 'images'].includes(key)) {
+          params.push(JSON.stringify(value))
+        } else {
+          params.push(value)
+        }
+      }
+    }
+
+    if (updateFields.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'No valid fields to update' },
+        { status: 400 }
+      )
+    }
+
+    params.push(id)
+    const query = `
+      UPDATE room_types 
+      SET ${updateFields.join(', ')}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $${++paramCount}
+      RETURNING *
+    `
+
+    const result = await HotelDatabase.executeQuery(query, params)
+
+    if (result.rows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'Room type not found' },
+        { status: 404 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: result.rows[0]
+    })
+  } catch (error) {
+    console.error('Error updating room type:', error)
+    return NextResponse.json(
+      { success: false, error: 'Failed to update room type' },
+      { status: 500 }
+    )
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const roomTypeData = await request.json()
+
+    const requiredFields = ['name', 'name_en', 'base_price']
+    for (const field of requiredFields) {
+      if (!roomTypeData[field]) {
+        return NextResponse.json(
+          { success: false, error: `${field} is required` },
+          { status: 400 }
+        )
+      }
+    }
+
+    const result = await HotelDatabase.executeQuery(
+      `
+        INSERT INTO room_types (
+          name, name_en, description, description_en, base_price,
+          amenities, features, images, image_url, is_active
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING *
+      `,
+      [
+        roomTypeData.name,
+        roomTypeData.name_en,
+        roomTypeData.description || null,
+        roomTypeData.description_en || null,
+        roomTypeData.base_price,
+        roomTypeData.amenities ? JSON.stringify(roomTypeData.amenities) : null,
+        roomTypeData.features ? JSON.stringify(roomTypeData.features) : null,
+        roomTypeData.images ? JSON.stringify(roomTypeData.images) : null,
+        roomTypeData.image_url || null,
+        roomTypeData.is_active !== false
+      ]
+    )
+
+    return NextResponse.json({
+      success: true,
+      data: result.rows[0]
+    })
+  } catch (error) {
+    console.error('Error creating room type:', error)
+    return NextResponse.json(
+      { success: false, error: 'Failed to create room type' },
+      { status: 500 }
+    )
+>>>>>>> Stashed changes
   }
 }

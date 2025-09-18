@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS room_types (
     amenities TEXT, -- JSON as TEXT in SQLite
     features TEXT,  -- JSON as TEXT in SQLite
     images TEXT,    -- JSON as TEXT in SQLite
+    image_url TEXT,
     is_active INTEGER DEFAULT 1, -- BOOLEAN as INTEGER in SQLite
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP

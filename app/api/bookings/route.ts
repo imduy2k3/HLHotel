@@ -4,8 +4,21 @@ import { HotelDatabase } from "@/lib/database"
 export async function POST(request: Request) {
   try {
     const body = await request.json()
-    const { firstName, lastName, email, phone, roomType, checkIn, checkOut, adults, children, rooms, specialRequests } =
-      body
+    const { 
+      firstName, 
+      lastName, 
+      email, 
+      phone, 
+      roomType, 
+      checkIn, 
+      checkOut, 
+      adults, 
+      children, 
+      rooms, 
+      specialRequests,
+      totalAmount,
+      discountAmount
+    } = body
 
     // Validate required fields
     if (!firstName || !lastName || !email || !phone || !roomType || !checkIn || !checkOut) {
@@ -29,10 +42,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid room type" }, { status: 400 })
     }
 
-    // Calculate pricing
-    const baseAmount = selectedRoomType.base_price * totalNights * Number.parseInt(rooms)
-    const taxAmount = baseAmount * 0.1 // 10% tax
-    const totalAmount = baseAmount + taxAmount
+    // Use frontend calculated amounts or calculate if not provided
+    let baseAmount, taxAmount, finalTotalAmount
+    
+    if (totalAmount && discountAmount !== undefined) {
+      // Use frontend calculated amounts
+      baseAmount = totalAmount + discountAmount // Add back discount to get base amount
+      taxAmount = baseAmount * 0.1 // 10% tax on base amount
+      finalTotalAmount = totalAmount + taxAmount
+    } else {
+      // Fallback calculation
+      baseAmount = selectedRoomType.base_price * totalNights * Number.parseInt(rooms)
+      taxAmount = baseAmount * 0.1 // 10% tax
+      finalTotalAmount = baseAmount + taxAmount
+    }
 
     // Create or get customer
     const customerId = await HotelDatabase.createOrGetCustomer({
@@ -57,9 +80,9 @@ export async function POST(request: Request) {
       roomsCount: Number.parseInt(rooms),
       totalNights,
       baseAmount,
-      discountAmount: 0,
+      discountAmount: discountAmount || 0,
       taxAmount,
-      totalAmount,
+      totalAmount: finalTotalAmount,
       specialRequests,
       bookingSource: "website",
     })
@@ -68,7 +91,7 @@ export async function POST(request: Request) {
       success: true,
       bookingId,
       bookingReference,
-      totalAmount,
+      totalAmount: finalTotalAmount,
     })
   } catch (error) {
     console.error("Error creating booking:", error)

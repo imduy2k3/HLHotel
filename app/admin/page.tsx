@@ -113,12 +113,18 @@ interface RoomType {
   capacity: number
   amenities: string[]
   features: string[]
+<<<<<<< Updated upstream
   image_url: string
+=======
+  images: string[]
+  image_url?: string
+>>>>>>> Stashed changes
   is_active: boolean
   created_at: string
   updated_at: string
 }
 
+<<<<<<< Updated upstream
 // BookingTable Component
 function BookingTable({ bookings, updateBookingStatus, formatPrice, getStatusBadge }: {
   bookings: Booking[]
@@ -127,6 +133,781 @@ function BookingTable({ bookings, updateBookingStatus, formatPrice, getStatusBad
   getStatusBadge: (status: string) => JSX.Element
 }) {
   if (bookings.length === 0) {
+=======
+interface Analytics {
+  overview: {
+    totalBookings: number
+    confirmedBookings: number
+    pendingBookings: number
+    cancelledBookings: number
+    totalRevenue: number
+    confirmedRevenue: number
+    avgBookingValue: number
+    occupancyRate: number
+    averageDailyRate: number
+  }
+  rooms: {
+    totalRooms: number
+    availableRooms: number
+    occupiedRooms: number
+    maintenanceRooms: number
+    cleaningRooms: number
+  }
+  customers: {
+    totalCustomers: number
+    regularCustomers: number
+    vipCustomers: number
+    corporateCustomers: number
+    avgLoyaltyPoints: number
+  }
+  revenueByRoomType: any[]
+  monthlyTrend: any[]
+  statusDistribution: any[]
+}
+
+export default function AdminPage() {
+  const router = useRouter()
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [user, setUser] = useState<any>(null)
+  
+  const [bookings, setBookings] = useState<Booking[]>([])
+  const [allBookings, setAllBookings] = useState<Booking[]>([])
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
+  const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState("bookings")
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<string>("all")
+  const [selectedStatus, setSelectedStatus] = useState<string>("all")
+  const [searchTerm, setSearchTerm] = useState("")
+  const [showAddRoomDialog, setShowAddRoomDialog] = useState(false)
+  const [showAddRoomTypeDialog, setShowAddRoomTypeDialog] = useState(false)
+  const [newRoom, setNewRoom] = useState({
+    room_number: '',
+    room_type_id: '',
+    floor: '',
+    status: 'available',
+    view_type: ''
+  })
+  const [newRoomType, setNewRoomType] = useState({
+    name: '',
+    name_en: '',
+    description: '',
+    description_en: '',
+    base_price: '',
+    amenities: [] as string[],
+    features: [] as string[],
+    images: [] as string[],
+    image_url: ''
+  })
+  const [editingRoomType, setEditingRoomType] = useState<any>(null)
+  const [showEditRoomTypeDialog, setShowEditRoomTypeDialog] = useState(false)
+  const [availableRooms, setAvailableRooms] = useState<any[]>([])
+  const [showRoomAssignmentDialog, setShowRoomAssignmentDialog] = useState(false)
+  const [selectedBooking, setSelectedBooking] = useState<any>(null)
+  const [editingRoom, setEditingRoom] = useState<any>(null)
+  const [showEditRoomDialog, setShowEditRoomDialog] = useState(false)
+  const [showAddBookingDialog, setShowAddBookingDialog] = useState(false)
+  const [showEditBookingDialog, setShowEditBookingDialog] = useState(false)
+  const [editingBooking, setEditingBooking] = useState<any>(null)
+  const [showAddCustomerDialog, setShowAddCustomerDialog] = useState(false)
+  const [showEditCustomerDialog, setShowEditCustomerDialog] = useState(false)
+  const [editingCustomer, setEditingCustomer] = useState<any>(null)
+  const [bookingPage, setBookingPage] = useState(1)
+  const [bookingTotalPages, setBookingTotalPages] = useState(1)
+  const [bookingTotal, setBookingTotal] = useState(0)
+  const [newBooking, setNewBooking] = useState({
+    customer_id: '',
+    check_in_date: '',
+    check_out_date: '',
+    adults: 1,
+    children: 0,
+    total_amount: '',
+    status: 'pending',
+    special_requests: ''
+  })
+  const [newCustomer, setNewCustomer] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    phone: '',
+    nationality: '',
+    id_number: '',
+    address: '',
+    city: '',
+    country: '',
+    customer_type: 'regular'
+  })
+
+  // Authentication check
+  useEffect(() => {
+    const checkAuth = async () => {
+      // Check if we're in browser environment
+      if (typeof window === 'undefined') {
+        setIsLoading(false)
+        return
+      }
+      
+      const token = localStorage.getItem('admin_token')
+      if (!token) {
+        router.push('/admin/login')
+        return
+      }
+
+      try {
+        const response = await fetch('/api/admin/auth/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ token }),
+        })
+
+        const data = await response.json()
+        if (data.success) {
+          setIsAuthenticated(true)
+          setUser(data.user)
+        } else {
+          localStorage.removeItem('admin_token')
+          localStorage.removeItem('admin_user')
+          router.push('/admin/login')
+        }
+      } catch (error) {
+        console.error('Auth check error:', error)
+        localStorage.removeItem('admin_token')
+        localStorage.removeItem('admin_user')
+        router.push('/admin/login')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    checkAuth()
+  }, [router])
+
+  // Fetch data from API
+  const fetchBookings = async (status?: string) => {
+    try {
+      const params = new URLSearchParams()
+      if (status && status !== 'all') params.append('status', status)
+      const response = await fetch(`/api/admin/bookings?${params}`)
+      const data = await response.json()
+      if (data.success) {
+        setBookings(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching bookings:', error)
+    }
+  }
+
+  // Fetch all bookings for tab counts
+  const fetchAllBookings = async () => {
+    try {
+      const response = await fetch('/api/admin/bookings?limit=100')
+      const data = await response.json()
+      if (data.success) {
+        setAllBookings(data.data)
+        setBookings(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching all bookings:', error)
+    }
+  }
+
+  // Fetch bookings by sub tab
+  const fetchBookingsBySubTab = async (subTab: string, page: number = 1) => {
+    try {
+      const params = new URLSearchParams()
+      if (subTab && subTab !== 'all') {
+        params.append('status', subTab)
+      }
+      params.append('page', page.toString())
+      params.append('limit', '10') // 10 bookings per page
+      const response = await fetch(`/api/admin/bookings?${params}`)
+      const data = await response.json()
+      if (data.success) {
+        setBookings(data.data)
+        setBookingTotalPages(data.totalPages || 1)
+        setBookingTotal(data.total || 0)
+        setBookingPage(page)
+      }
+    } catch (error) {
+      console.error('Error fetching bookings by sub tab:', error)
+    }
+  }
+
+  const fetchCustomers = async (search?: string) => {
+    try {
+      const params = new URLSearchParams()
+      if (search) params.append('search', search)
+      const response = await fetch(`/api/admin/customers?${params}`)
+      const data = await response.json()
+      if (data.success) {
+        setCustomers(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching customers:', error)
+    }
+  }
+
+  const fetchRooms = async (status?: string) => {
+    try {
+      const params = new URLSearchParams()
+      if (status && status !== 'all') params.append('status', status)
+      params.append('limit', '100') // Get all rooms (increase limit)
+      const response = await fetch(`/api/admin/rooms?${params}`)
+      const data = await response.json()
+      if (data.success) {
+        setRooms(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching rooms:', error)
+    }
+  }
+
+  const fetchRoomTypes = async () => {
+    try {
+      const response = await fetch('/api/admin/room-types?limit=100')
+      const data = await response.json()
+      if (data.success) {
+        setRoomTypes(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching room types:', error)
+    }
+  }
+
+  const fetchAnalytics = async () => {
+    try {
+      const response = await fetch('/api/admin/analytics')
+      const data = await response.json()
+      if (data.success) {
+        setAnalytics(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching analytics:', error)
+    }
+  }
+
+  useEffect(() => {
+    const loadData = async () => {
+      setLoading(true)
+      await Promise.all([
+        fetchAllBookings(),
+        fetchCustomers(),
+        fetchRooms(),
+        fetchRoomTypes(),
+        fetchAnalytics()
+      ])
+      setLoading(false)
+    }
+    loadData()
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === "customers") {
+      fetchCustomers(searchTerm)
+    } else if (activeTab === "rooms") {
+      fetchRooms(selectedStatus)
+    } else if (activeTab === "bookings") {
+      setBookingPage(1) // Reset to first page when filter changes
+      fetchBookingsBySubTab(bookingStatusFilter, 1)
+    }
+  }, [activeTab, selectedStatus, searchTerm, bookingStatusFilter])
+
+  // Handle adding new room
+  const handleAddRoom = async () => {
+    try {
+      const response = await fetch('/api/admin/rooms', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          room_number: newRoom.room_number,
+          room_type_id: parseInt(newRoom.room_type_id),
+          floor: parseInt(newRoom.floor),
+          status: newRoom.status,
+          view_type: newRoom.view_type || null
+        }),
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowAddRoomDialog(false)
+        setNewRoom({
+          room_number: '',
+          room_type_id: '',
+          floor: '',
+          status: 'available',
+          view_type: ''
+        })
+        fetchRooms(selectedStatus)
+      } else {
+        alert('Lỗi khi thêm phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error adding room:', error)
+      alert('Lỗi khi thêm phòng')
+    }
+  }
+
+  // Handle adding new room type
+  const handleAddRoomType = async () => {
+    try {
+      const response = await fetch('/api/admin/room-types', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: newRoomType.name,
+          name_en: newRoomType.name_en,
+          description: newRoomType.description || null,
+          description_en: newRoomType.description_en || null,
+          base_price: parseFloat(newRoomType.base_price),
+          amenities: newRoomType.amenities,
+          features: newRoomType.features,
+          images: newRoomType.images
+        }),
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowAddRoomTypeDialog(false)
+        setNewRoomType({
+          name: '',
+          name_en: '',
+          description: '',
+          description_en: '',
+          base_price: '',
+          amenities: [],
+          features: [],
+          images: [],
+          image_url: ''
+        })
+        fetchRoomTypes()
+      } else {
+        alert('Lỗi khi thêm loại phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error adding room type:', error)
+      alert('Lỗi khi thêm loại phòng')
+    }
+  }
+
+  // Handle editing room type
+  const handleEditRoomType = async () => {
+    try {
+      const response = await fetch('/api/admin/room-types', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: editingRoomType.id,
+          name: editingRoomType.name,
+          name_en: editingRoomType.name_en,
+          description: editingRoomType.description || null,
+          description_en: editingRoomType.description_en || null,
+          base_price: parseFloat(editingRoomType.base_price),
+          amenities: editingRoomType.amenities,
+          features: editingRoomType.features,
+          images: editingRoomType.images
+        }),
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowEditRoomTypeDialog(false)
+        setEditingRoomType(null)
+        fetchRoomTypes()
+      } else {
+        alert('Lỗi khi sửa loại phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error editing room type:', error)
+      alert('Lỗi khi sửa loại phòng')
+    }
+  }
+
+  // Open edit room type dialog
+  const openEditRoomTypeDialog = (roomType: any) => {
+    setEditingRoomType({ ...roomType, image_url: roomType.image_url || '' })
+    setShowEditRoomTypeDialog(true)
+  }
+
+  // Handle editing room
+  const handleEditRoom = async () => {
+    try {
+      const response = await fetch('/api/admin/rooms', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(editingRoom),
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowEditRoomDialog(false)
+        setEditingRoom(null)
+        fetchRooms(selectedStatus)
+        alert('Cập nhật phòng thành công!')
+      } else {
+        alert('Lỗi khi cập nhật phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error editing room:', error)
+      alert('Lỗi khi cập nhật phòng')
+    }
+  }
+
+  // Handle deleting room
+  const handleDeleteRoom = async (roomId: number) => {
+    if (!confirm('Bạn có chắc chắn muốn xóa phòng này?')) {
+      return
+    }
+
+    try {
+      const response = await fetch(`/api/admin/rooms?id=${roomId}`, {
+        method: 'DELETE',
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        fetchRooms(selectedStatus)
+        alert('Xóa phòng thành công!')
+      } else {
+        alert('Lỗi khi xóa phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error deleting room:', error)
+      alert('Lỗi khi xóa phòng')
+    }
+  }
+
+  // Open edit room dialog
+  const openEditRoomDialog = (room: any) => {
+    setEditingRoom({ ...room })
+    setShowEditRoomDialog(true)
+  }
+
+  // Handle adding new booking
+  const handleAddBooking = async () => {
+    try {
+      const response = await fetch('/api/admin/bookings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(newBooking)
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowAddBookingDialog(false)
+        setNewBooking({
+          customer_id: '',
+          check_in_date: '',
+          check_out_date: '',
+          adults: 1,
+          children: 0,
+          total_amount: '',
+          status: 'pending',
+          special_requests: ''
+        })
+        fetchAllBookings()
+        fetchBookingsBySubTab(bookingStatusFilter, bookingPage)
+        alert('Thêm đặt phòng thành công!')
+      } else {
+        alert('Lỗi khi thêm đặt phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error adding booking:', error)
+      alert('Lỗi khi thêm đặt phòng')
+    }
+  }
+
+  // Handle editing booking
+  const handleEditBooking = async () => {
+    try {
+      const response = await fetch('/api/admin/bookings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: editingBooking.id,
+          ...editingBooking
+        })
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowEditBookingDialog(false)
+        setEditingBooking(null)
+        fetchAllBookings()
+        fetchBookingsBySubTab(bookingStatusFilter, bookingPage)
+        alert('Cập nhật đặt phòng thành công!')
+      } else {
+        alert('Lỗi khi cập nhật đặt phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error updating booking:', error)
+      alert('Lỗi khi cập nhật đặt phòng')
+    }
+  }
+
+  // Open edit booking dialog
+  const openEditBookingDialog = (booking: any) => {
+    setEditingBooking({ ...booking })
+    setShowEditBookingDialog(true)
+  }
+
+  // Handle adding new customer
+  const handleAddCustomer = async () => {
+    try {
+      const response = await fetch('/api/admin/customers', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(newCustomer)
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowAddCustomerDialog(false)
+        setNewCustomer({
+          first_name: '',
+          last_name: '',
+          email: '',
+          phone: '',
+          nationality: '',
+          id_number: '',
+          address: '',
+          city: '',
+          country: '',
+          customer_type: 'regular'
+        })
+        fetchCustomers(searchTerm)
+        alert('Thêm khách hàng thành công!')
+      } else {
+        alert('Lỗi khi thêm khách hàng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error adding customer:', error)
+      alert('Lỗi khi thêm khách hàng')
+    }
+  }
+
+  // Handle editing customer
+  const handleEditCustomer = async () => {
+    try {
+      const response = await fetch('/api/admin/customers', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: editingCustomer.id,
+          ...editingCustomer
+        })
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowEditCustomerDialog(false)
+        setEditingCustomer(null)
+        fetchCustomers(searchTerm)
+        alert('Cập nhật khách hàng thành công!')
+      } else {
+        alert('Lỗi khi cập nhật khách hàng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error updating customer:', error)
+      alert('Lỗi khi cập nhật khách hàng')
+    }
+  }
+
+  // Open edit customer dialog
+  const openEditCustomerDialog = (customer: any) => {
+    setEditingCustomer({ ...customer })
+    setShowEditCustomerDialog(true)
+  }
+
+  // Handle booking pagination
+  const handleBookingPageChange = (newPage: number) => {
+    fetchBookingsBySubTab(bookingStatusFilter, newPage)
+  }
+
+  // Group rooms by floor
+  const roomsByFloor = rooms.reduce((acc, room) => {
+    const floor = room.floor
+    if (!acc[floor]) {
+      acc[floor] = []
+    }
+    acc[floor].push(room)
+    return acc
+  }, {} as Record<number, Room[]>)
+
+  // Handle quick status update
+  const handleStatusUpdate = async (bookingId: number, newStatus: string) => {
+    try {
+      const response = await fetch('/api/admin/bookings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: bookingId,
+          status: newStatus
+        }),
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        fetchAllBookings()
+        fetchBookingsBySubTab(bookingStatusFilter, bookingPage)
+      } else {
+        alert('Lỗi khi cập nhật trạng thái: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error updating status:', error)
+      alert('Lỗi khi cập nhật trạng thái')
+    }
+  }
+
+  // Handle room assignment
+  const handleRoomAssignment = async (bookingId: number, roomId: number) => {
+    try {
+      const response = await fetch('/api/admin/bookings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: bookingId,
+          roomId: roomId
+        }),
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        setShowRoomAssignmentDialog(false)
+        setSelectedBooking(null)
+        fetchAllBookings()
+        fetchBookingsBySubTab(bookingStatusFilter, bookingPage)
+        alert('Gán phòng thành công!')
+      } else {
+        alert('Lỗi khi gán phòng: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Error assigning room:', error)
+      alert('Lỗi khi gán phòng: ' + (error instanceof Error ? error.message : 'Unknown error'))
+    }
+  }
+
+  // Fetch available rooms for assignment
+  const fetchAvailableRooms = async (roomTypeId: number, checkInDate: string, checkOutDate: string) => {
+    try {
+      const response = await fetch(`/api/admin/available-rooms?roomTypeId=${roomTypeId}&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}`)
+      const data = await response.json()
+      if (data.success) {
+        setAvailableRooms(data.data)
+      }
+    } catch (error) {
+      console.error('Error fetching available rooms:', error)
+    }
+  }
+
+  // Open room assignment dialog
+  const openRoomAssignmentDialog = (booking: any) => {
+    setSelectedBooking(booking)
+    fetchAvailableRooms(booking.room_type_id, booking.check_in_date, booking.check_out_date)
+    setShowRoomAssignmentDialog(true)
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'confirmed': return 'bg-green-100 text-green-800'
+      case 'pending': return 'bg-yellow-100 text-yellow-800'
+      case 'cancelled': return 'bg-red-100 text-red-800'
+      case 'checked_in': return 'bg-blue-100 text-blue-800'
+      case 'checked_out': return 'bg-gray-100 text-gray-800'
+      case 'available': return 'bg-green-100 text-green-800'
+      case 'occupied': return 'bg-red-100 text-red-800'
+      case 'maintenance': return 'bg-orange-100 text-orange-800'
+      case 'cleaning': return 'bg-purple-100 text-purple-800'
+      case 'regular': return 'bg-blue-100 text-blue-800'
+      case 'vip': return 'bg-yellow-100 text-yellow-800'
+      case 'corporate': return 'bg-purple-100 text-purple-800'
+      default: return 'bg-gray-100 text-gray-800'
+    }
+  }
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'confirmed': return <CheckCircle className="w-4 h-4" />
+      case 'pending': return <Clock className="w-4 h-4" />
+      case 'cancelled': return <XCircle className="w-4 h-4" />
+      case 'checked_in': return <UserCheck className="w-4 h-4" />
+      case 'checked_out': return <CheckCircle className="w-4 h-4" />
+      default: return null
+    }
+  }
+
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case 'pending': return 'Chờ xác nhận'
+      case 'confirmed': return 'Đã xác nhận'
+      case 'checked_in': return 'Đã nhận phòng'
+      case 'checked_out': return 'Đã trả phòng'
+      case 'cancelled': return 'Đã hủy'
+      case 'available': return 'Trống'
+      case 'occupied': return 'Có khách'
+      case 'maintenance': return 'Bảo trì'
+      case 'cleaning': return 'Đang dọn'
+      case 'regular': return 'Thường'
+      case 'vip': return 'VIP'
+      case 'corporate': return 'Doanh nghiệp'
+      default: return status
+    }
+  }
+
+  const stats = analytics ? [
+    {
+      title: "Tổng đặt phòng",
+      value: analytics.overview.totalBookings.toString(),
+      icon: Calendar,
+      color: "text-blue-600"
+    },
+    {
+      title: "Doanh thu",
+      value: `${analytics.overview.totalRevenue.toLocaleString()} VNĐ`,
+      icon: DollarSign,
+      color: "text-green-600"
+    },
+    {
+      title: "Phòng trống",
+      value: analytics.rooms.availableRooms.toString(),
+      icon: Bed,
+      color: "text-purple-600"
+    },
+    {
+      title: "Tỷ lệ lấp đầy",
+      value: `${analytics.overview.occupancyRate}%`,
+      icon: TrendingUp,
+      color: "text-orange-600"
+    }
+  ] : []
+
+  // Show loading screen while checking authentication
+  if (isLoading) {
+>>>>>>> Stashed changes
     return (
       <div className="text-center py-8 text-gray-500">
         Không có đặt phòng nào
@@ -759,8 +1540,35 @@ export default function AdminPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center py-4">
             <div className="flex items-center space-x-4">
+<<<<<<< Updated upstream
               <h1 className="text-2xl font-bold text-gray-900">🏨 Admin Dashboard</h1>
               <span className="text-sm text-gray-500">Hoa Lu City Hotel</span>
+=======
+              <Link href="/" className="text-yellow-600 hover:text-yellow-700 font-bold text-xl">
+                ← Quay lại trang chủ
+              </Link>
+              <h1 className="text-2xl font-bold text-gray-900">Quản lý khách sạn</h1>
+            </div>
+            <div className="flex items-center space-x-4">
+              <span className="text-sm text-gray-600">Xin chào, {user?.name || 'Admin'}</span>
+              <div className="w-8 h-8 bg-yellow-600 rounded-full flex items-center justify-center">
+                <Users className="w-4 h-4 text-white" />
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    localStorage.removeItem('admin_token')
+                    localStorage.removeItem('admin_user')
+                  }
+                  router.push('/admin/login')
+                }}
+                className="text-red-600 border-red-200 hover:bg-red-50"
+              >
+                Đăng xuất
+              </Button>
+>>>>>>> Stashed changes
             </div>
             <Button onClick={handleLogout} variant="outline" className="flex items-center space-x-2">
               <LogOut className="w-4 h-4" />
@@ -857,6 +1665,7 @@ export default function AdminPage() {
           </TabsList>
 
           {/* Bookings Tab */}
+<<<<<<< Updated upstream
           <TabsContent value="bookings">
             <div className="space-y-6">
               {/* Booking Status Tabs */}
@@ -887,6 +1696,184 @@ export default function AdminPage() {
                           formatPrice={formatPrice}
                           getStatusBadge={getStatusBadge}
                         />
+=======
+          <TabsContent value="bookings" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Quản lý đơn đặt phòng</CardTitle>
+                  <Button 
+                    className="bg-yellow-600 hover:bg-yellow-700"
+                    onClick={() => setShowAddBookingDialog(true)}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Thêm đặt phòng
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {/* Booking Filter */}
+                <div className="mb-6">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-4">
+                      <Select value={bookingStatusFilter} onValueChange={setBookingStatusFilter}>
+                        <SelectTrigger className="w-48">
+                          <SelectValue placeholder="Lọc theo trạng thái" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Tất cả đơn đặt phòng</SelectItem>
+                          <SelectItem value="pending">Chờ xác nhận ({allBookings.filter(b => b.status === 'pending').length})</SelectItem>
+                          <SelectItem value="confirmed">Đã xác nhận ({allBookings.filter(b => b.status === 'confirmed').length})</SelectItem>
+                          <SelectItem value="checked_in">Đã nhận phòng ({allBookings.filter(b => b.status === 'checked_in').length})</SelectItem>
+                          <SelectItem value="checked_out">Đã trả phòng ({allBookings.filter(b => b.status === 'checked_out').length})</SelectItem>
+                          <SelectItem value="cancelled">Đã hủy ({allBookings.filter(b => b.status === 'cancelled').length})</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-center space-x-2 text-sm text-gray-600">
+                      <span>Tổng: {allBookings.length} đơn</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Summary for current filter */}
+                <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-semibold text-lg">
+                        {bookingStatusFilter === 'all' && 'Tất cả đơn đặt phòng'}
+                        {bookingStatusFilter === 'pending' && 'Đơn chờ xác nhận'}
+                        {bookingStatusFilter === 'confirmed' && 'Đơn đã xác nhận'}
+                        {bookingStatusFilter === 'checked_in' && 'Đơn đã nhận phòng'}
+                        {bookingStatusFilter === 'checked_out' && 'Đơn đã trả phòng'}
+                        {bookingStatusFilter === 'cancelled' && 'Đơn đã hủy'}
+                      </h3>
+                      <p className="text-sm text-gray-600">
+                        Tổng cộng: {bookingStatusFilter === 'all' 
+                          ? allBookings.length 
+                          : allBookings.filter(b => b.status === bookingStatusFilter).length} đơn
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm text-gray-600">Tổng doanh thu:</p>
+                      <p className="font-semibold text-lg text-yellow-600">
+                        {bookingStatusFilter === 'all'
+                          ? allBookings.reduce((sum, b) => sum + Number(b.total_amount), 0)
+                          : allBookings
+                              .filter(b => b.status === bookingStatusFilter)
+                              .reduce((sum, b) => sum + Number(b.total_amount), 0)
+                        .toLocaleString()} VNĐ
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="text-left py-3 px-4">Mã đặt phòng</th>
+                        <th className="text-left py-3 px-4">Khách hàng</th>
+                        <th className="text-left py-3 px-4">Loại phòng</th>
+                        <th className="text-left py-3 px-4">Ngày nhận/trả</th>
+                        <th className="text-left py-3 px-4">Số khách</th>
+                        <th className="text-left py-3 px-4">Tổng tiền</th>
+                        <th className="text-left py-3 px-4">Trạng thái</th>
+                        <th className="text-left py-3 px-4">Phòng được gán</th>
+                        <th className="text-left py-3 px-4">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bookings.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="py-8 text-center text-gray-500">
+                            <div className="flex flex-col items-center space-y-2">
+                              <Calendar className="w-12 h-12 text-gray-400" />
+                              <p>Không có đơn đặt phòng nào trong mục này</p>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        bookings.map((booking) => (
+                          <tr key={booking.id} className="border-b hover:bg-gray-50">
+                          <td className="py-3 px-4">
+                            <p className="font-mono text-sm">{booking.booking_reference}</p>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="font-medium">{booking.first_name} {booking.last_name}</p>
+                              <p className="text-sm text-gray-600">{booking.email}</p>
+                              <p className="text-sm text-gray-600">{booking.phone}</p>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">{booking.room_type_name}</td>
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="text-sm">Nhận: {new Date(booking.check_in_date).toLocaleDateString('vi-VN')}</p>
+                              <p className="text-sm">Trả: {new Date(booking.check_out_date).toLocaleDateString('vi-VN')}</p>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="text-sm">{booking.adults} người lớn</p>
+                              {booking.children > 0 && <p className="text-sm">{booking.children} trẻ em</p>}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-medium">
+                            {booking.total_amount.toLocaleString()} VNĐ
+                          </td>
+                          <td className="py-3 px-4">
+                            <Select 
+                              value={booking.status} 
+                              onValueChange={(value) => handleStatusUpdate(booking.id, value)}
+                            >
+                              <SelectTrigger className="w-36">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="pending">Chờ xác nhận</SelectItem>
+                                <SelectItem value="confirmed">Đã xác nhận</SelectItem>
+                                <SelectItem value="checked_in">Đã nhận phòng</SelectItem>
+                                <SelectItem value="checked_out">Đã trả phòng</SelectItem>
+                                <SelectItem value="cancelled">Đã hủy</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </td>
+                          <td className="py-3 px-4">
+                            {booking.room_number ? (
+                              <div className="flex items-center space-x-2">
+                                <Badge variant="outline" className="text-green-600">
+                                  {booking.room_number} (Tầng {booking.floor})
+                                </Badge>
+                              </div>
+                            ) : (
+                              <Button 
+                                size="sm" 
+                                variant="outline" 
+                                onClick={() => openRoomAssignmentDialog(booking)}
+                                className="text-blue-600 hover:text-blue-700"
+                              >
+                                <Home className="w-4 h-4 mr-1" />
+                                Gán phòng
+                              </Button>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex space-x-2">
+                              <Button 
+                                size="sm" 
+                                variant="outline" 
+                                onClick={() => openEditBookingDialog(booking)}
+                                className="text-blue-600 hover:text-blue-700"
+                              >
+                                <Edit className="w-3 h-3 mr-1" />
+                                Sửa
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                        ))
+>>>>>>> Stashed changes
                       )}
                     </CardContent>
                   </Card>
@@ -1026,6 +2013,7 @@ export default function AdminPage() {
                     </CardContent>
                   </Card>
                 </div>
+<<<<<<< Updated upstream
               )}
 
               {/* Detailed Statistics */}
@@ -1175,12 +2163,55 @@ export default function AdminPage() {
                 </CardContent>
               </Card>
             </div>
+=======
+                
+                {/* Booking Pagination */}
+                {bookingTotalPages > 1 && (
+                  <div className="flex items-center justify-between mt-4 px-4">
+                    <div className="text-sm text-gray-600">
+                      Hiển thị {((bookingPage - 1) * 10) + 1} - {Math.min(bookingPage * 10, bookingTotal)} trong tổng số {bookingTotal} đơn đặt phòng
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleBookingPageChange(bookingPage - 1)}
+                        disabled={bookingPage === 1}
+                      >
+                        Trước
+                      </Button>
+                      {Array.from({ length: bookingTotalPages }, (_, i) => i + 1).map((page) => (
+                        <Button
+                          key={page}
+                          variant={page === bookingPage ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => handleBookingPageChange(page)}
+                          className={page === bookingPage ? "bg-yellow-600 hover:bg-yellow-700" : ""}
+                        >
+                          {page}
+                        </Button>
+                      ))}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleBookingPageChange(bookingPage + 1)}
+                        disabled={bookingPage === bookingTotalPages}
+                      >
+                        Sau
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+>>>>>>> Stashed changes
           </TabsContent>
 
           {/* Customers Tab */}
           <TabsContent value="customers">
             <Card>
               <CardHeader>
+<<<<<<< Updated upstream
                 <CardTitle className="flex items-center space-x-2">
                   <Users className="w-5 h-5" />
                   <span>Quản lý khách hàng</span>
@@ -1200,6 +2231,85 @@ export default function AdminPage() {
                           <th className="text-left py-3 px-4">Loại KH</th>
                           <th className="text-left py-3 px-4">Ngày tạo</th>
                           <th className="text-left py-3 px-4">Thao tác</th>
+=======
+                <div className="flex items-center justify-between">
+                  <CardTitle>Quản lý khách hàng</CardTitle>
+                  <div className="flex items-center space-x-4">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                      <Input
+                        placeholder="Tìm kiếm khách hàng..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="pl-10 w-64"
+                      />
+                    </div>
+                    <Button 
+                      className="bg-yellow-600 hover:bg-yellow-700"
+                      onClick={() => setShowAddCustomerDialog(true)}
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Thêm khách hàng
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="text-left py-3 px-4">Khách hàng</th>
+                        <th className="text-left py-3 px-4">Thông tin liên hệ</th>
+                        <th className="text-left py-3 px-4">Loại khách</th>
+                        <th className="text-left py-3 px-4">Số đặt phòng</th>
+                        <th className="text-left py-3 px-4">Tổng chi tiêu</th>
+                        <th className="text-left py-3 px-4">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customers.map((customer) => (
+                        <tr key={customer.id} className="border-b hover:bg-gray-50">
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="font-medium">{customer.first_name} {customer.last_name}</p>
+                              <p className="text-sm text-gray-600">ID: {customer.id}</p>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="text-sm">{customer.email}</p>
+                              <p className="text-sm">{customer.phone}</p>
+                              {customer.city && <p className="text-sm text-gray-500">{customer.city}, {customer.country}</p>}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <Badge className={getStatusColor(customer.customer_type)}>
+                              {getStatusText(customer.customer_type)}
+                            </Badge>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="font-medium">{customer.total_bookings}</span>
+                          </td>
+                          <td className="py-3 px-4 font-medium">
+                            {customer.total_spent.toLocaleString()} VNĐ
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex space-x-2">
+                              <Button size="sm" variant="outline">
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => openEditCustomerDialog(customer)}
+                                className="text-blue-600 hover:text-blue-700"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </td>
+>>>>>>> Stashed changes
                         </tr>
                       </thead>
                       <tbody>
@@ -1259,6 +2369,7 @@ export default function AdminPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
+<<<<<<< Updated upstream
                 {loading ? (
                   <div className="text-center py-8">Đang tải...</div>
                   ) : (
@@ -1346,6 +2457,68 @@ export default function AdminPage() {
                      })()}
                    </div>
                   )}
+=======
+                {Object.keys(roomsByFloor).length === 0 ? (
+                  <div className="text-center py-8 text-gray-500">
+                    <Bed className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+                    <p>Chưa có phòng nào</p>
+                  </div>
+                ) : (
+                  <div className="space-y-8">
+                    {Object.entries(roomsByFloor)
+                      .sort(([a], [b]) => parseInt(a) - parseInt(b))
+                      .map(([floor, floorRooms]) => (
+                        <div key={floor}>
+                          <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center">
+                            <Home className="w-5 h-5 mr-2" />
+                            Tầng {floor} ({floorRooms.length} phòng)
+                          </h3>
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                            {floorRooms.map((room) => (
+                              <Card key={room.id} className="hover:shadow-lg transition-shadow">
+                                <CardContent className="p-4">
+                                  <div className="flex items-center justify-between mb-3">
+                                    <h4 className="font-semibold text-lg">{room.room_number}</h4>
+                                    <Badge className={getStatusColor(room.status)}>
+                                      {getStatusText(room.status)}
+                                    </Badge>
+                                  </div>
+                                  <p className="text-gray-600 mb-2 text-sm">{room.room_type_name}</p>
+                                  <p className="text-lg font-bold text-yellow-600 mb-3">
+                                    {room.base_price.toLocaleString()} VNĐ/đêm
+                                  </p>
+                                  <div className="space-y-1 mb-4 text-xs text-gray-500">
+                                    <p>Tối đa: {room.max_guests} khách</p>
+                                    {room.view_type && <p>View: {room.view_type}</p>}
+                                  </div>
+                                  <div className="flex space-x-2">
+                                    <Button 
+                                      size="sm" 
+                                      variant="outline" 
+                                      className="flex-1 text-xs"
+                                      onClick={() => openEditRoomDialog(room)}
+                                    >
+                                      <Edit className="w-3 h-3 mr-1" />
+                                      Sửa
+                                    </Button>
+                                    <Button 
+                                      size="sm" 
+                                      variant="outline" 
+                                      className="text-red-600 hover:text-red-700 text-xs"
+                                      onClick={() => handleDeleteRoom(room.id)}
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </Button>
+                                  </div>
+                                </CardContent>
+                              </Card>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+>>>>>>> Stashed changes
               </CardContent>
             </Card>
           </TabsContent>
@@ -1519,6 +2692,7 @@ export default function AdminPage() {
           </TabsContent>
         </Tabs>
 
+<<<<<<< Updated upstream
         {/* Room Type Form Modal */}
         {showRoomTypeForm && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -1550,6 +2724,181 @@ export default function AdminPage() {
                         required
                       />
                     </div>
+=======
+      {/* Add Room Dialog */}
+      <Dialog open={showAddRoomDialog} onOpenChange={setShowAddRoomDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Thêm phòng mới</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="room_number">Số phòng</Label>
+              <Input
+                id="room_number"
+                value={newRoom.room_number}
+                onChange={(e) => setNewRoom({...newRoom, room_number: e.target.value})}
+                placeholder="VD: 101, 201, 301..."
+              />
+            </div>
+            <div>
+              <Label htmlFor="room_type">Loại phòng</Label>
+              <Select value={newRoom.room_type_id} onValueChange={(value) => setNewRoom({...newRoom, room_type_id: value})}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn loại phòng" />
+                </SelectTrigger>
+                <SelectContent>
+                  {roomTypes.map((type) => (
+                    <SelectItem key={type.id} value={type.id.toString()}>
+                      {type.name} - {type.base_price.toLocaleString()} VNĐ
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="floor">Tầng</Label>
+              <Input
+                id="floor"
+                type="number"
+                value={newRoom.floor}
+                onChange={(e) => setNewRoom({...newRoom, floor: e.target.value})}
+                placeholder="VD: 1, 2, 3..."
+              />
+            </div>
+            <div>
+              <Label htmlFor="view_type">Loại view</Label>
+              <Input
+                id="view_type"
+                value={newRoom.view_type}
+                onChange={(e) => setNewRoom({...newRoom, view_type: e.target.value})}
+                placeholder="VD: City View, Garden View..."
+              />
+            </div>
+            <div>
+              <Label htmlFor="status">Trạng thái</Label>
+              <Select value={newRoom.status} onValueChange={(value) => setNewRoom({...newRoom, status: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="available">Trống</SelectItem>
+                  <SelectItem value="occupied">Có khách</SelectItem>
+                  <SelectItem value="maintenance">Bảo trì</SelectItem>
+                  <SelectItem value="cleaning">Đang dọn</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex space-x-2 pt-4">
+              <Button onClick={handleAddRoom} className="flex-1 bg-yellow-600 hover:bg-yellow-700">
+                Thêm phòng
+              </Button>
+              <Button variant="outline" onClick={() => setShowAddRoomDialog(false)}>
+                Hủy
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Room Type Dialog */}
+      <Dialog open={showAddRoomTypeDialog} onOpenChange={setShowAddRoomTypeDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Thêm loại phòng mới</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="name">Tên phòng (Tiếng Việt)</Label>
+                <Input
+                  id="name"
+                  value={newRoomType.name}
+                  onChange={(e) => setNewRoomType({...newRoomType, name: e.target.value})}
+                  placeholder="VD: Phòng Standard"
+                />
+              </div>
+              <div>
+                <Label htmlFor="name_en">Tên phòng (Tiếng Anh)</Label>
+                <Input
+                  id="name_en"
+                  value={newRoomType.name_en}
+                  onChange={(e) => setNewRoomType({...newRoomType, name_en: e.target.value})}
+                  placeholder="VD: Standard Room"
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="base_price">Giá cơ bản (VNĐ)</Label>
+              <Input
+                id="base_price"
+                type="number"
+                value={newRoomType.base_price}
+                onChange={(e) => setNewRoomType({...newRoomType, base_price: e.target.value})}
+                placeholder="VD: 1800000"
+              />
+            </div>
+            <div>
+              <Label htmlFor="image_url">Đường dẫn ảnh</Label>
+              <Input
+                id="image_url"
+                type="url"
+                value={newRoomType.image_url}
+                onChange={(e) => setNewRoomType({...newRoomType, image_url: e.target.value})}
+                placeholder="VD: https://example.com/room-image.jpg hoặc /images/room-1.jpg"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Nhập URL ảnh hoặc đường dẫn tương đối từ thư mục public
+              </p>
+            </div>
+            <div>
+              <Label htmlFor="description">Mô tả (Tiếng Việt)</Label>
+              <Textarea
+                id="description"
+                value={newRoomType.description}
+                onChange={(e) => setNewRoomType({...newRoomType, description: e.target.value})}
+                placeholder="Mô tả về loại phòng..."
+                rows={3}
+              />
+            </div>
+            <div>
+              <Label htmlFor="description_en">Mô tả (Tiếng Anh)</Label>
+              <Textarea
+                id="description_en"
+                value={newRoomType.description_en}
+                onChange={(e) => setNewRoomType({...newRoomType, description_en: e.target.value})}
+                placeholder="Room description..."
+                rows={3}
+              />
+            </div>
+            <div className="flex space-x-2 pt-4">
+              <Button onClick={handleAddRoomType} className="flex-1 bg-yellow-600 hover:bg-yellow-700">
+                Thêm loại phòng
+              </Button>
+              <Button variant="outline" onClick={() => setShowAddRoomTypeDialog(false)}>
+                Hủy
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Room Assignment Dialog */}
+      <Dialog open={showRoomAssignmentDialog} onOpenChange={setShowRoomAssignmentDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Gán phòng cho đặt phòng</DialogTitle>
+          </DialogHeader>
+          {selectedBooking && (
+            <div className="space-y-4">
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h4 className="font-semibold mb-2">Thông tin đặt phòng</h4>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p><strong>Mã đặt phòng:</strong> {selectedBooking.booking_reference}</p>
+                    <p><strong>Khách hàng:</strong> {selectedBooking.first_name} {selectedBooking.last_name}</p>
+                    <p><strong>Loại phòng:</strong> {selectedBooking.room_type_name}</p>
+>>>>>>> Stashed changes
                   </div>
 
                   <div>
@@ -1688,6 +3037,7 @@ export default function AdminPage() {
             </div>
           )}
 
+<<<<<<< Updated upstream
           {/* Room Edit/Create Modal */}
           {showRoomForm && (
             <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -1963,5 +3313,631 @@ export default function AdminPage() {
           )}
         </div>
       </div>
+=======
+      {/* Edit Room Type Dialog */}
+      <Dialog open={showEditRoomTypeDialog} onOpenChange={setShowEditRoomTypeDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Sửa loại phòng</DialogTitle>
+          </DialogHeader>
+          {editingRoomType && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_name">Tên phòng (Tiếng Việt)</Label>
+                  <Input
+                    id="edit_name"
+                    value={editingRoomType.name}
+                    onChange={(e) => setEditingRoomType({...editingRoomType, name: e.target.value})}
+                    placeholder="VD: Phòng Standard"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_name_en">Tên phòng (Tiếng Anh)</Label>
+                  <Input
+                    id="edit_name_en"
+                    value={editingRoomType.name_en}
+                    onChange={(e) => setEditingRoomType({...editingRoomType, name_en: e.target.value})}
+                    placeholder="VD: Standard Room"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit_base_price">Giá cơ bản (VNĐ)</Label>
+                <Input
+                  id="edit_base_price"
+                  type="number"
+                  value={editingRoomType.base_price}
+                  onChange={(e) => setEditingRoomType({...editingRoomType, base_price: e.target.value})}
+                  placeholder="VD: 1800000"
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit_image_url">Đường dẫn ảnh</Label>
+                <Input
+                  id="edit_image_url"
+                  type="url"
+                  value={editingRoomType.image_url || ''}
+                  onChange={(e) => setEditingRoomType({...editingRoomType, image_url: e.target.value})}
+                  placeholder="VD: https://example.com/room-image.jpg hoặc /images/room-1.jpg"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Nhập URL ảnh hoặc đường dẫn tương đối từ thư mục public
+                </p>
+              </div>
+              <div>
+                <Label htmlFor="edit_description">Mô tả (Tiếng Việt)</Label>
+                <Textarea
+                  id="edit_description"
+                  value={editingRoomType.description || ''}
+                  onChange={(e) => setEditingRoomType({...editingRoomType, description: e.target.value})}
+                  placeholder="Mô tả về loại phòng..."
+                  rows={3}
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit_description_en">Mô tả (Tiếng Anh)</Label>
+                <Textarea
+                  id="edit_description_en"
+                  value={editingRoomType.description_en || ''}
+                  onChange={(e) => setEditingRoomType({...editingRoomType, description_en: e.target.value})}
+                  placeholder="Room description..."
+                  rows={3}
+                />
+              </div>
+              <div className="flex space-x-2 pt-4">
+                <Button onClick={handleEditRoomType} className="flex-1 bg-yellow-600 hover:bg-yellow-700">
+                  Cập nhật loại phòng
+                </Button>
+                <Button variant="outline" onClick={() => setShowEditRoomTypeDialog(false)}>
+                  Hủy
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Room Dialog */}
+      <Dialog open={showEditRoomDialog} onOpenChange={setShowEditRoomDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Sửa phòng</DialogTitle>
+          </DialogHeader>
+          {editingRoom && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_room_number">Số phòng</Label>
+                  <Input
+                    id="edit_room_number"
+                    value={editingRoom.room_number}
+                    onChange={(e) => setEditingRoom({...editingRoom, room_number: e.target.value})}
+                    placeholder="VD: 101"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_floor">Tầng</Label>
+                  <Input
+                    id="edit_floor"
+                    type="number"
+                    value={editingRoom.floor}
+                    onChange={(e) => setEditingRoom({...editingRoom, floor: e.target.value})}
+                    placeholder="VD: 1"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit_room_type">Loại phòng</Label>
+                <Select
+                  value={editingRoom.room_type_id?.toString()}
+                  onValueChange={(value) => setEditingRoom({...editingRoom, room_type_id: parseInt(value)})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Chọn loại phòng" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roomTypes.map((roomType) => (
+                      <SelectItem key={roomType.id} value={roomType.id.toString()}>
+                        {roomType.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_status">Trạng thái</Label>
+                  <Select
+                    value={editingRoom.status}
+                    onValueChange={(value) => setEditingRoom({...editingRoom, status: value})}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn trạng thái" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="available">Trống</SelectItem>
+                      <SelectItem value="occupied">Có khách</SelectItem>
+                      <SelectItem value="maintenance">Bảo trì</SelectItem>
+                      <SelectItem value="cleaning">Đang dọn</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="edit_view_type">Loại view</Label>
+                  <Input
+                    id="edit_view_type"
+                    value={editingRoom.view_type || ''}
+                    onChange={(e) => setEditingRoom({...editingRoom, view_type: e.target.value})}
+                    placeholder="VD: City View, Ocean View"
+                  />
+                </div>
+              </div>
+              <div className="flex space-x-2 pt-4">
+                <Button onClick={handleEditRoom} className="flex-1 bg-yellow-600 hover:bg-yellow-700">
+                  Cập nhật phòng
+                </Button>
+                <Button variant="outline" onClick={() => setShowEditRoomDialog(false)}>
+                  Hủy
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Booking Dialog */}
+      <Dialog open={showAddBookingDialog} onOpenChange={setShowAddBookingDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Thêm đặt phòng</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="customer_id">Khách hàng</Label>
+                <Select value={newBooking.customer_id} onValueChange={(value) => setNewBooking({...newBooking, customer_id: value})}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Chọn khách hàng" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customers.map((customer) => (
+                      <SelectItem key={customer.id} value={customer.id.toString()}>
+                        {customer.first_name} {customer.last_name} - {customer.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="status">Trạng thái</Label>
+                <Select value={newBooking.status} onValueChange={(value) => setNewBooking({...newBooking, status: value})}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Chờ xác nhận</SelectItem>
+                    <SelectItem value="confirmed">Đã xác nhận</SelectItem>
+                    <SelectItem value="checked_in">Đã nhận phòng</SelectItem>
+                    <SelectItem value="checked_out">Đã trả phòng</SelectItem>
+                    <SelectItem value="cancelled">Đã hủy</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="check_in_date">Ngày nhận phòng</Label>
+                <Input
+                  id="check_in_date"
+                  type="date"
+                  value={newBooking.check_in_date}
+                  onChange={(e) => setNewBooking({...newBooking, check_in_date: e.target.value})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="check_out_date">Ngày trả phòng</Label>
+                <Input
+                  id="check_out_date"
+                  type="date"
+                  value={newBooking.check_out_date}
+                  onChange={(e) => setNewBooking({...newBooking, check_out_date: e.target.value})}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="adults">Số người lớn</Label>
+                <Input
+                  id="adults"
+                  type="number"
+                  min="1"
+                  value={newBooking.adults}
+                  onChange={(e) => setNewBooking({...newBooking, adults: parseInt(e.target.value)})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="children">Số trẻ em</Label>
+                <Input
+                  id="children"
+                  type="number"
+                  min="0"
+                  value={newBooking.children}
+                  onChange={(e) => setNewBooking({...newBooking, children: parseInt(e.target.value)})}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="total_amount">Tổng tiền (VNĐ)</Label>
+              <Input
+                id="total_amount"
+                type="number"
+                value={newBooking.total_amount}
+                onChange={(e) => setNewBooking({...newBooking, total_amount: e.target.value})}
+              />
+            </div>
+            <div>
+              <Label htmlFor="special_requests">Yêu cầu đặc biệt</Label>
+              <Textarea
+                id="special_requests"
+                value={newBooking.special_requests}
+                onChange={(e) => setNewBooking({...newBooking, special_requests: e.target.value})}
+                rows={3}
+              />
+            </div>
+            <div className="flex justify-end space-x-2">
+              <Button variant="outline" onClick={() => setShowAddBookingDialog(false)}>
+                Hủy
+              </Button>
+              <Button onClick={handleAddBooking} className="bg-yellow-600 hover:bg-yellow-700">
+                Thêm đặt phòng
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Booking Dialog */}
+      <Dialog open={showEditBookingDialog} onOpenChange={setShowEditBookingDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Sửa đặt phòng</DialogTitle>
+          </DialogHeader>
+          {editingBooking && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_customer_id">Khách hàng</Label>
+                  <Select value={editingBooking.customer_id?.toString()} onValueChange={(value) => setEditingBooking({...editingBooking, customer_id: parseInt(value)})}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn khách hàng" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {customers.map((customer) => (
+                        <SelectItem key={customer.id} value={customer.id.toString()}>
+                          {customer.first_name} {customer.last_name} - {customer.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="edit_status">Trạng thái</Label>
+                  <Select value={editingBooking.status} onValueChange={(value) => setEditingBooking({...editingBooking, status: value})}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">Chờ xác nhận</SelectItem>
+                      <SelectItem value="confirmed">Đã xác nhận</SelectItem>
+                      <SelectItem value="checked_in">Đã nhận phòng</SelectItem>
+                      <SelectItem value="checked_out">Đã trả phòng</SelectItem>
+                      <SelectItem value="cancelled">Đã hủy</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_check_in_date">Ngày nhận phòng</Label>
+                  <Input
+                    id="edit_check_in_date"
+                    type="date"
+                    value={editingBooking.check_in_date}
+                    onChange={(e) => setEditingBooking({...editingBooking, check_in_date: e.target.value})}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_check_out_date">Ngày trả phòng</Label>
+                  <Input
+                    id="edit_check_out_date"
+                    type="date"
+                    value={editingBooking.check_out_date}
+                    onChange={(e) => setEditingBooking({...editingBooking, check_out_date: e.target.value})}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_adults">Số người lớn</Label>
+                  <Input
+                    id="edit_adults"
+                    type="number"
+                    min="1"
+                    value={editingBooking.adults}
+                    onChange={(e) => setEditingBooking({...editingBooking, adults: parseInt(e.target.value)})}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_children">Số trẻ em</Label>
+                  <Input
+                    id="edit_children"
+                    type="number"
+                    min="0"
+                    value={editingBooking.children}
+                    onChange={(e) => setEditingBooking({...editingBooking, children: parseInt(e.target.value)})}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit_total_amount">Tổng tiền (VNĐ)</Label>
+                <Input
+                  id="edit_total_amount"
+                  type="number"
+                  value={editingBooking.total_amount}
+                  onChange={(e) => setEditingBooking({...editingBooking, total_amount: e.target.value})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit_special_requests">Yêu cầu đặc biệt</Label>
+                <Textarea
+                  id="edit_special_requests"
+                  value={editingBooking.special_requests || ''}
+                  onChange={(e) => setEditingBooking({...editingBooking, special_requests: e.target.value})}
+                  rows={3}
+                />
+              </div>
+              <div className="flex justify-end space-x-2">
+                <Button variant="outline" onClick={() => setShowEditBookingDialog(false)}>
+                  Hủy
+                </Button>
+                <Button onClick={handleEditBooking} className="bg-yellow-600 hover:bg-yellow-700">
+                  Cập nhật đặt phòng
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Customer Dialog */}
+      <Dialog open={showAddCustomerDialog} onOpenChange={setShowAddCustomerDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Thêm khách hàng</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="first_name">Tên</Label>
+                <Input
+                  id="first_name"
+                  value={newCustomer.first_name}
+                  onChange={(e) => setNewCustomer({...newCustomer, first_name: e.target.value})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="last_name">Họ</Label>
+                <Input
+                  id="last_name"
+                  value={newCustomer.last_name}
+                  onChange={(e) => setNewCustomer({...newCustomer, last_name: e.target.value})}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={newCustomer.email}
+                  onChange={(e) => setNewCustomer({...newCustomer, email: e.target.value})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="phone">Số điện thoại</Label>
+                <Input
+                  id="phone"
+                  value={newCustomer.phone}
+                  onChange={(e) => setNewCustomer({...newCustomer, phone: e.target.value})}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="nationality">Quốc tịch</Label>
+                <Input
+                  id="nationality"
+                  value={newCustomer.nationality}
+                  onChange={(e) => setNewCustomer({...newCustomer, nationality: e.target.value})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="id_number">Số CMND/CCCD</Label>
+                <Input
+                  id="id_number"
+                  value={newCustomer.id_number}
+                  onChange={(e) => setNewCustomer({...newCustomer, id_number: e.target.value})}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="address">Địa chỉ</Label>
+              <Input
+                id="address"
+                value={newCustomer.address}
+                onChange={(e) => setNewCustomer({...newCustomer, address: e.target.value})}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="city">Thành phố</Label>
+                <Input
+                  id="city"
+                  value={newCustomer.city}
+                  onChange={(e) => setNewCustomer({...newCustomer, city: e.target.value})}
+                />
+              </div>
+              <div>
+                <Label htmlFor="country">Quốc gia</Label>
+                <Input
+                  id="country"
+                  value={newCustomer.country}
+                  onChange={(e) => setNewCustomer({...newCustomer, country: e.target.value})}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="customer_type">Loại khách hàng</Label>
+              <Select value={newCustomer.customer_type} onValueChange={(value) => setNewCustomer({...newCustomer, customer_type: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="regular">Thường</SelectItem>
+                  <SelectItem value="vip">VIP</SelectItem>
+                  <SelectItem value="corporate">Doanh nghiệp</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end space-x-2">
+              <Button variant="outline" onClick={() => setShowAddCustomerDialog(false)}>
+                Hủy
+              </Button>
+              <Button onClick={handleAddCustomer} className="bg-yellow-600 hover:bg-yellow-700">
+                Thêm khách hàng
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Customer Dialog */}
+      <Dialog open={showEditCustomerDialog} onOpenChange={setShowEditCustomerDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Sửa khách hàng</DialogTitle>
+          </DialogHeader>
+          {editingCustomer && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_first_name">Tên</Label>
+                  <Input
+                    id="edit_first_name"
+                    value={editingCustomer.first_name}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, first_name: e.target.value})}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_last_name">Họ</Label>
+                  <Input
+                    id="edit_last_name"
+                    value={editingCustomer.last_name}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, last_name: e.target.value})}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_email">Email</Label>
+                  <Input
+                    id="edit_email"
+                    type="email"
+                    value={editingCustomer.email}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, email: e.target.value})}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_phone">Số điện thoại</Label>
+                  <Input
+                    id="edit_phone"
+                    value={editingCustomer.phone}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, phone: e.target.value})}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_nationality">Quốc tịch</Label>
+                  <Input
+                    id="edit_nationality"
+                    value={editingCustomer.nationality || ''}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, nationality: e.target.value})}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_id_number">Số CMND/CCCD</Label>
+                  <Input
+                    id="edit_id_number"
+                    value={editingCustomer.id_number || ''}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, id_number: e.target.value})}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit_address">Địa chỉ</Label>
+                <Input
+                  id="edit_address"
+                  value={editingCustomer.address || ''}
+                  onChange={(e) => setEditingCustomer({...editingCustomer, address: e.target.value})}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit_city">Thành phố</Label>
+                  <Input
+                    id="edit_city"
+                    value={editingCustomer.city || ''}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, city: e.target.value})}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_country">Quốc gia</Label>
+                  <Input
+                    id="edit_country"
+                    value={editingCustomer.country || ''}
+                    onChange={(e) => setEditingCustomer({...editingCustomer, country: e.target.value})}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit_customer_type">Loại khách hàng</Label>
+                <Select value={editingCustomer.customer_type} onValueChange={(value) => setEditingCustomer({...editingCustomer, customer_type: value})}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="regular">Thường</SelectItem>
+                    <SelectItem value="vip">VIP</SelectItem>
+                    <SelectItem value="corporate">Doanh nghiệp</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex justify-end space-x-2">
+                <Button variant="outline" onClick={() => setShowEditCustomerDialog(false)}>
+                  Hủy
+                </Button>
+                <Button onClick={handleEditCustomer} className="bg-yellow-600 hover:bg-yellow-700">
+                  Cập nhật khách hàng
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+>>>>>>> Stashed changes
   )
 }

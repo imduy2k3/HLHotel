@@ -27,13 +27,34 @@ export default function RoomsPage() {
   useEffect(() => {
     const fetchRoomTypes = async () => {
       try {
+<<<<<<< Updated upstream
         const response = await fetch('/api/room-types')
         if (response.ok) {
           const data = await response.json()
           setRoomTypes(data.roomTypes)
+=======
+        console.log('Fetching room types...')
+        const response = await fetch('/api/rooms')
+        console.log('Response status:', response.status)
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`)
+        }
+        
+        const data = await response.json()
+        console.log('Response data:', data)
+        
+        if (data.roomTypes && Array.isArray(data.roomTypes)) {
+          setRoomTypes(data.roomTypes)
+          console.log('Room types set:', data.roomTypes.length)
+        } else {
+          console.error('Invalid data format:', data)
+>>>>>>> Stashed changes
         }
       } catch (error) {
         console.error('Error fetching room types:', error)
+        // Set empty array on error to prevent infinite loading
+        setRoomTypes([])
       } finally {
         setLoading(false)
       }
@@ -122,6 +143,7 @@ export default function RoomsPage() {
       {/* Rooms Grid */}
       <section className="py-20">
         <div className="container mx-auto px-4">
+<<<<<<< Updated upstream
           {loading ? (
             <div className="text-center py-12">
               <div className="text-lg text-gray-600">Đang tải thông tin phòng...</div>
@@ -143,6 +165,24 @@ export default function RoomsPage() {
                       Hạng sang
                     </Badge>
                   )}
+=======
+          <div className="grid lg:grid-cols-2 gap-8">
+            {roomTypes.filter(room => room.is_active === true || room.is_active === 'true').map((room) => (
+              <Card
+                key={room.id}
+                className="overflow-hidden hover:shadow-2xl transition-all duration-300 border-0 bg-white relative"
+              >
+                {room.id === 2 && (
+                  <Badge className="absolute top-4 left-4 z-10 bg-gradient-to-r from-yellow-400 to-yellow-600 text-black font-semibold">
+                    Phổ biến nhất
+                  </Badge>
+                )}
+                {room.id === 4 && (
+                  <Badge className="absolute top-4 left-4 z-10 bg-gradient-to-r from-purple-600 to-purple-800 text-white font-semibold">
+                    Hạng sang
+                  </Badge>
+                )}
+>>>>>>> Stashed changes
 
                   <div className="relative h-80">
                     <Image 

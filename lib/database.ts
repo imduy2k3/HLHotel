@@ -52,7 +52,11 @@ export class HotelDatabase {
     const params = [checkIn, checkOut]
 
     if (roomTypeId) {
+<<<<<<< Updated upstream
       query += " AND r.room_type_id = $3"
+=======
+      query += " AND r.room_type_id = $7"
+>>>>>>> Stashed changes
       params.push(roomTypeId.toString())
     }
 
@@ -173,13 +177,31 @@ export class HotelDatabase {
   // Generate booking reference
   static async generateBookingReference(): Promise<string> {
     const year = new Date().getFullYear()
-    const result = await executeQuery(
-      "SELECT COUNT(*) as count FROM bookings WHERE EXTRACT(YEAR FROM created_at) = $1",
-      [year]
-    )
+    let attempts = 0
+    const maxAttempts = 10
 
-    const count = (parseInt(result.rows[0].count as string) || 0) + 1
-    return `BK${year}${count.toString().padStart(3, "0")}`
+    while (attempts < maxAttempts) {
+      // Generate a more unique reference with timestamp
+      const timestamp = Date.now().toString().slice(-6)
+      const random = Math.floor(Math.random() * 1000).toString().padStart(3, "0")
+      const reference = `BK${year}${timestamp}${random}`
+
+      // Check if this reference already exists
+      const result = await executeQuery(
+        "SELECT COUNT(*) as count FROM bookings WHERE booking_reference = $1",
+        [reference]
+      )
+
+      const count = parseInt(result.rows[0].count as string) || 0
+      if (count === 0) {
+        return reference
+      }
+
+      attempts++
+    }
+
+    // Fallback to timestamp-based reference if all attempts fail
+    return `BK${year}${Date.now()}`
   }
 
   // Get booking details
